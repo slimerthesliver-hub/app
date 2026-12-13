@@ -1,0 +1,25 @@
+<resources>
+    <string name="app_name">One</string>
+
+    <string name="creation_screen_title">Criar Personagem</string>
+    <string name="creation_screen_subtitle">Escolha seu nome e sua linhagem antes de partir para a jornada.</string>
+    <string name="creation_name_label">Nome do personagem</string>
+    <string name="creation_name_placeholder">Ex.: Thorin</string>
+    <string name="creation_name_counter">%1$d/%2$d caracteres</string>
+    <string name="creation_name_error_empty">Informe um nome para o personagem.</string>
+    <string name="creation_name_error_too_long">O nome deve ter no máximo %1$d caracteres.</string>
+    <string name="creation_name_error_line_break">O nome não pode conter quebras de linha.</string>
+    <string name="creation_race_section_title">Escolha sua raça</string>
+    <string name="creation_race_error_required">Selecione uma das quatro raças para continuar.</string>
+    <string name="creation_race_selected_badge">Selecionada</string>
+    <string name="creation_confirm_button">Confirmar personagem</string>
+    <string name="creation_saving_button">Salvando…</string>
+    <string name="creation_save_error">Não foi possível salvar o personagem. Tente novamente.</string>
+
+    <string name="home_screen_title">Seu Personagem</string>
+    <string name="home_race_label">Raça: %1$s</string>
+    <string name="home_lore_title">Crônica da linhagem</string>
+    <string name="home_next_sprints_title">Próximos passos da jornada</string>
+    <string name="home_next_sprints_body">Seu herói está pronto. Em sprints futuras, suas corridas e pedaladas vão impulsionar missões e progresso pelo reino.</string>
+    <string name="home_missing_character">Nenhum personagem encontrado.</string>
+</resources>
