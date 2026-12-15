@@ -57,6 +57,11 @@ android {
         // Enable Jetpack Compose UI toolkit
         compose = true
     }
+
+    sourceSets {
+        // Expose exported Room schemas to androidTest for MigrationTestHelper
+        getByName("androidTest").assets.srcDirs("$projectDir/schemas")
+    }
 }
 
 ksp {
@@ -87,6 +92,10 @@ dependencies {
     implementation(libs.androidx.room.ktx)
     ksp(libs.androidx.room.compiler)
 
+    // WorkManager for session finalization/recovery and Google Play Services Location
+    implementation(libs.androidx.work.runtime.ktx)
+    implementation(libs.play.services.location)
+
     // Local JVM unit tests
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
@@ -97,6 +106,7 @@ dependencies {
     androidTestImplementation(libs.androidx.test.core)
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(libs.androidx.room.testing)
+    androidTestImplementation(libs.androidx.work.testing)
     androidTestImplementation(libs.kotlinx.coroutines.test)
     androidTestImplementation(libs.androidx.ui.test.junit4)
 
