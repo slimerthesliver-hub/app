@@ -3,13 +3,15 @@ package com.one.app.ui.navigation
 import com.one.app.domain.activity.ActivityType
 
 /**
- * Rotas de navegação das Sprints 1 e 2.
+ * Rotas de navegação das Sprints 1, 2 e 3.
  */
 object AppDestinations {
     const val CHARACTER_CREATION = "character_creation"
     const val HOME = "home"
     const val ARG_ACTIVITY_TYPE = "type"
     const val ACTIVITY_RECORDING_PATTERN = "activity_recording?$ARG_ACTIVITY_TYPE={$ARG_ACTIVITY_TYPE}"
+    const val ARG_SESSION_ID = "sessionId"
+    const val ACTIVITY_SUMMARY_PATTERN = "activity_summary/{$ARG_SESSION_ID}"
 
     fun activityRecordingRoute(type: ActivityType? = null): String =
         if (type != null) {
@@ -17,4 +19,6 @@ object AppDestinations {
         } else {
             "activity_recording?$ARG_ACTIVITY_TYPE=${ActivityType.RUNNING.storageKey}"
         }
+
+    fun activitySummaryRoute(sessionId: Long): String = "activity_summary/$sessionId"
 }

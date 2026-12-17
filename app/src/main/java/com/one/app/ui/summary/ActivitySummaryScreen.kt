@@ -1,0 +1,269 @@
+package com.one.app.ui.summary
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedCard
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.one.app.R
+import com.one.app.domain.activity.ActivityRepository
+import com.one.app.domain.activity.ActivityType
+import com.one.app.ui.activity.ActivityFormatters
+
+object ActivitySummaryTestTags {
+    const val DISTANCE = "summary_distance"
+    const val DURATION = "summary_duration"
+    const val AVG_SPEED = "summary_avg_speed"
+    const val MAX_SPEED = "summary_max_speed"
+    const val PACE = "summary_pace"
+    const val MAP_ONLINE_VIEW = "summary_map_online"
+    const val MAP_OFFLINE_CANVAS = "summary_map_offline_canvas"
+    const val MAP_OFFLINE_BADGE = "summary_map_offline_badge"
+    const val MAP_EMPTY_STATE = "summary_map_empty"
+    const val MAP_SINGLE_POINT_LABEL = "summary_map_single_point"
+    const val BACK_HOME_BUTTON = "summary_back_home_button"
+}
+
+@Composable
+fun ActivitySummaryRoute(
+    sessionId: Long,
+    activityRepository: ActivityRepository,
+    onReturnHome: () -> Unit,
+    modifier: Modifier = Modifier,
+    isOnlineOverride: Boolean? = null,
+    viewModel: ActivitySummaryViewModel = viewModel(
+        factory = ActivitySummaryViewModel.factory(
+            sessionId = sessionId,
+            activityRepository = activityRepository,
+        ),
+    ),
+) {
+    val context = LocalContext.current
+    val isOnline = isOnlineOverride ?: remember(context) { isNetworkAvailable(context) }
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+
+    ActivitySummaryScreen(
+        uiState = uiState,
+        isOnline = isOnline,
+        onReturnHomeClick = onReturnHome,
+        modifier = modifier,
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ActivitySummaryScreen(
+    uiState: ActivitySummaryUiState,
+    isOnline: Boolean,
+    onReturnHomeClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Scaffold(
+        modifier = modifier.fillMaxSize(),
+        topBar = {
+            TopAppBar(
+                title = {
+                    Text(text = stringResource(R.string.activity_summary_title))
+                },
+            )
+        },
+    ) { innerPadding ->
+        when (uiState) {
+            ActivitySummaryUiState.Loading -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    CircularProgressIndicator()
+                }
+            }
+
+            ActivitySummaryUiState.NotFound -> {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(
+                        text = stringResource(R.string.activity_summary_not_found),
+                        style = MaterialTheme.typography.bodyLarge,
+                    )
+                    Button(
+                        onClick = onReturnHomeClick,
+                        modifier = Modifier.testTag(ActivitySummaryTestTags.BACK_HOME_BUTTON),
+                    ) {
+                        Text(text = stringResource(R.string.activity_back_home_button))
+                    }
+                }
+            }
+
+            is ActivitySummaryUiState.Loaded -> {
+                val session = uiState.session
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                        .verticalScroll(rememberScrollState())
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    Card(
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        ),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(20.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                text = stringResource(
+                                    R.string.activity_summary_type_label,
+                                    session.type.displayName,
+                                ),
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            )
+                            Text(
+                                text = stringResource(R.string.activity_summary_saved_badge),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            )
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        MetricTile(
+                            label = stringResource(R.string.activity_metric_distance_label),
+                            value = ActivityFormatters.formatDistanceKm(session.totalDistanceMeters),
+                            valueTag = ActivitySummaryTestTags.DISTANCE,
+                            modifier = Modifier.weight(1f),
+                        )
+                        MetricTile(
+                            label = stringResource(R.string.activity_metric_duration_label),
+                            value = ActivityFormatters.formatDuration(session.activeDurationMillis),
+                            valueTag = ActivitySummaryTestTags.DURATION,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        MetricTile(
+                            label = stringResource(R.string.activity_metric_avg_speed_label),
+                            value = ActivityFormatters.formatSpeedKmh(session.averageSpeedMps),
+                            valueTag = ActivitySummaryTestTags.AVG_SPEED,
+                            modifier = Modifier.weight(1f),
+                        )
+                        MetricTile(
+                            label = stringResource(R.string.activity_metric_max_speed_label),
+                            value = ActivityFormatters.formatSpeedKmh(session.maxSpeedMps),
+                            valueTag = ActivitySummaryTestTags.MAX_SPEED,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+
+                    if (session.type == ActivityType.RUNNING) {
+                        MetricTile(
+                            label = stringResource(R.string.activity_metric_pace_label),
+                            value = ActivityFormatters.formatPaceMinPerKm(session.averagePaceSecondsPerKm),
+                            valueTag = ActivitySummaryTestTags.PACE,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+
+                    OutlinedCard(modifier = Modifier.fillMaxWidth()) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.activity_map_section_title),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            RouteMapView(
+                                route = uiState.route,
+                                isOnline = isOnline,
+                            )
+                        }
+                    }
+
+                    Button(
+                        onClick = onReturnHomeClick,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag(ActivitySummaryTestTags.BACK_HOME_BUTTON),
+                    ) {
+                        Text(text = stringResource(R.string.activity_back_home_button))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MetricTile(
+    label: String,
+    value: String,
+    valueTag: String,
+    modifier: Modifier = Modifier,
+) {
+    OutlinedCard(modifier = modifier) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                text = value,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.testTag(valueTag),
+            )
+        }
+    }
+}

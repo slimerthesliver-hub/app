@@ -11,6 +11,7 @@ interface ActivityRepository {
     fun observeSession(sessionId: Long): Flow<ActivitySession?>
     suspend fun getSession(sessionId: Long): ActivitySession?
     fun observeCompletedSessions(): Flow<List<ActivitySession>>
+    fun observeTrackPoints(sessionId: Long): Flow<List<TrackPoint>>
     suspend fun createSession(session: ActivitySession): Long
     suspend fun updateSession(session: ActivitySession)
     suspend fun addTrackPoint(point: TrackPoint)

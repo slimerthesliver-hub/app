@@ -5,6 +5,7 @@ import com.one.app.domain.activity.ActivityRepository
 import com.one.app.domain.activity.ActivitySession
 import com.one.app.domain.activity.ActivityStateMachine
 import com.one.app.domain.activity.ActivityStatus
+import com.one.app.domain.activity.ActivitySummaryCalculator
 import com.one.app.domain.activity.ActivityType
 import com.one.app.domain.activity.GpsSignalStatus
 import com.one.app.domain.activity.TrackPoint
@@ -97,12 +98,25 @@ class ActivityTrackingCoordinator(
         if (!current.status.isOpen) return@withLock current
 
         val completed = ActivityStateMachine.complete(current, clockMillis())
-        activityRepository.updateSession(completed)
-        workScheduler.scheduleSessionConsolidation(completed.id)
+        val points = activityRepository.getTrackPoints(completed.id)
+        val computed = ActivitySummaryCalculator.computeMetrics(
+            activityType = completed.type,
+            activeDurationMillis = completed.activeDurationMillis,
+            points = points,
+        )
+        val finalized = completed.copy(
+            totalDistanceMeters = computed.totalDistanceMeters,
+            averageSpeedMps = computed.averageSpeedMps,
+            maxSpeedMps = computed.maxSpeedMps,
+            averagePaceSecondsPerKm = computed.averagePaceSecondsPerKm,
+            validPointCount = computed.validPointCount,
+        )
+        activityRepository.updateSession(finalized)
+        workScheduler.scheduleSessionConsolidation(finalized.id)
         _runtimeState.update {
             TrackingRuntimeState(isServiceRunning = false)
         }
-        completed
+        finalized
     }
 
     suspend fun onLocationEvent(event: LocationSourceEvent) = mutex.withLock {
@@ -151,6 +165,7 @@ class ActivityTrackingCoordinator(
                     activityRepository.updateSession(
                         activeSession.copy(
                             totalDistanceMeters = activeSession.totalDistanceMeters + deltaMeters,
+                            validPointCount = activeSession.validPointCount + 1,
                         ),
                     )
                     _runtimeState.update { current ->

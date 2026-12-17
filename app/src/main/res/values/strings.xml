@@ -72,6 +72,18 @@
     <string name="activity_summary_title">Resumo da atividade</string>
     <string name="activity_summary_saved_badge">Salva localmente</string>
     <string name="activity_summary_type_label">Modalidade: %1$s</string>
+    <string name="activity_summary_not_found">Atividade não encontrada no armazenamento local.</string>
+    <string name="activity_metric_avg_speed_label">Velocidade média</string>
+    <string name="activity_metric_max_speed_label">Velocidade máxima</string>
+    <string name="activity_metric_pace_label">Pace médio</string>
+    <string name="activity_map_section_title">Percurso</string>
+    <string name="activity_map_empty">Sem dados de GPS suficientes para exibir o percurso.</string>
+    <string name="activity_map_single_point">Apenas 1 ponto de GPS registrado — trajeto insuficiente para linha.</string>
+    <string name="activity_map_offline_badge">Modo offline — exibindo percurso salvo localmente</string>
+    <string name="activity_map_attribution">© OpenStreetMap contributors</string>
+    <string name="activity_map_marker_start">Início</string>
+    <string name="activity_map_marker_end">Fim</string>
+    <string name="home_recent_activity_tap_hint">Toque para ver resumo e percurso</string>
 
     <string name="notification_channel_tracking_name">Gravação de atividade</string>
     <string name="notification_channel_tracking_description">Mantém o rastreamento por GPS ativo enquanto uma corrida ou pedalada está em andamento.</string>

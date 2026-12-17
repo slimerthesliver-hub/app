@@ -44,11 +44,12 @@ class FakeCharacterRepository(
 
 class FakeActivityRepository(
     initialSessions: List<ActivitySession> = emptyList(),
+    initialPoints: List<TrackPoint> = emptyList(),
 ) : ActivityRepository {
     private var nextSessionId = (initialSessions.maxOfOrNull { it.id } ?: 0L) + 1L
-    private var nextPointId = 1L
+    private var nextPointId = (initialPoints.maxOfOrNull { it.id } ?: 0L) + 1L
     private val sessionsFlow = MutableStateFlow(initialSessions)
-    private val points = mutableListOf<TrackPoint>()
+    private val pointsFlow = MutableStateFlow(initialPoints)
 
     override fun observeActiveSession(): Flow<ActivitySession?> =
         sessionsFlow.map { list ->
@@ -70,6 +71,11 @@ class FakeActivityRepository(
                 .sortedByDescending { it.startedAtMillis }
         }
 
+    override fun observeTrackPoints(sessionId: Long): Flow<List<TrackPoint>> =
+        pointsFlow.map { list ->
+            list.filter { it.sessionId == sessionId }.sortedBy { it.timestampMillis }
+        }
+
     override suspend fun createSession(session: ActivitySession): Long {
         val assignedId = if (session.id > 0L) session.id else nextSessionId++
         val created = session.copy(id = assignedId)
@@ -85,14 +91,14 @@ class FakeActivityRepository(
 
     override suspend fun addTrackPoint(point: TrackPoint) {
         val assignedId = if (point.id > 0L) point.id else nextPointId++
-        points.add(point.copy(id = assignedId))
+        pointsFlow.value = pointsFlow.value + point.copy(id = assignedId)
     }
 
     override suspend fun getTrackPoints(sessionId: Long): List<TrackPoint> =
-        points.filter { it.sessionId == sessionId }.sortedBy { it.timestampMillis }
+        pointsFlow.value.filter { it.sessionId == sessionId }.sortedBy { it.timestampMillis }
 
     override suspend fun getLastTrackPoint(sessionId: Long): TrackPoint? =
-        points.filter { it.sessionId == sessionId }.maxByOrNull { it.timestampMillis }
+        pointsFlow.value.filter { it.sessionId == sessionId }.maxByOrNull { it.timestampMillis }
 }
 
 class FakeActivityWorkScheduler : ActivityWorkScheduler {

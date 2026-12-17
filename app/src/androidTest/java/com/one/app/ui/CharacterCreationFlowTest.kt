@@ -183,6 +183,9 @@ class CharacterCreationFlowTest {
         override fun observeCompletedSessions(): Flow<List<ActivitySession>> =
             sessions.map { list -> list.filter { it.status == ActivityStatus.COMPLETED } }
 
+        override fun observeTrackPoints(sessionId: Long): Flow<List<TrackPoint>> =
+            MutableStateFlow(emptyList())
+
         override suspend fun createSession(session: ActivitySession): Long = 1L
 
         override suspend fun updateSession(session: ActivitySession) = Unit

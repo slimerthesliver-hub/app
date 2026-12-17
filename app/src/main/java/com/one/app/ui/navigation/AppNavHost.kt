@@ -23,9 +23,10 @@ import com.one.app.tracking.TrackingServiceLauncher
 import com.one.app.ui.activity.ActivityRecordingRoute
 import com.one.app.ui.creation.CharacterCreationRoute
 import com.one.app.ui.home.HomeRoute
+import com.one.app.ui.summary.ActivitySummaryRoute
 
 /**
- * Grafo de navegação principal conectando criação de personagem, Home e gravação de atividades.
+ * Grafo de navegação principal conectando criação de personagem, Home, gravação e resumo/mapa.
  */
 @Composable
 fun AppNavHost(
@@ -35,6 +36,7 @@ fun AppNavHost(
     trackingServiceLauncher: TrackingServiceLauncher,
     modifier: Modifier = Modifier,
     navController: NavHostController = rememberNavController(),
+    isOnlineOverride: Boolean? = null,
     startupViewModel: AppStartupViewModel = viewModel(
         factory = AppStartupViewModel.factory(
             characterRepository = characterRepository,
@@ -88,6 +90,11 @@ fun AppNavHost(
                                 launchSingleTop = true
                             }
                         },
+                        onOpenSessionSummary = { sessionId ->
+                            navController.navigate(AppDestinations.activitySummaryRoute(sessionId)) {
+                                launchSingleTop = true
+                            }
+                        },
                     )
                 }
 
@@ -111,6 +118,38 @@ fun AppNavHost(
                         trackingCoordinator = trackingCoordinator,
                         serviceLauncher = trackingServiceLauncher,
                         onNavigateHome = {
+                            navController.navigate(AppDestinations.HOME) {
+                                popUpTo(navController.graph.startDestinationId) {
+                                    inclusive = true
+                                }
+                                launchSingleTop = true
+                            }
+                        },
+                        onActivityFinished = { sessionId ->
+                            navController.navigate(AppDestinations.activitySummaryRoute(sessionId)) {
+                                popUpTo(AppDestinations.ACTIVITY_RECORDING_PATTERN) {
+                                    inclusive = true
+                                }
+                                launchSingleTop = true
+                            }
+                        },
+                    )
+                }
+
+                composable(
+                    route = AppDestinations.ACTIVITY_SUMMARY_PATTERN,
+                    arguments = listOf(
+                        navArgument(AppDestinations.ARG_SESSION_ID) {
+                            type = NavType.LongType
+                        },
+                    ),
+                ) { backStackEntry ->
+                    val sessionId = backStackEntry.arguments?.getLong(AppDestinations.ARG_SESSION_ID) ?: -1L
+                    ActivitySummaryRoute(
+                        sessionId = sessionId,
+                        activityRepository = activityRepository,
+                        isOnlineOverride = isOnlineOverride,
+                        onReturnHome = {
                             navController.navigate(AppDestinations.HOME) {
                                 popUpTo(navController.graph.startDestinationId) {
                                     inclusive = true

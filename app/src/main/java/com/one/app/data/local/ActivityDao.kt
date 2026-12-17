@@ -63,6 +63,15 @@ interface ActivityDao {
         ORDER BY timestampMillis ASC, id ASC
         """,
     )
+    fun observeTrackPoints(sessionId: Long): Flow<List<TrackPointEntity>>
+
+    @Query(
+        """
+        SELECT * FROM track_points
+        WHERE sessionId = :sessionId
+        ORDER BY timestampMillis ASC, id ASC
+        """,
+    )
     suspend fun getTrackPoints(sessionId: Long): List<TrackPointEntity>
 
     @Query(

@@ -1,10 +1,10 @@
 package com.one.app.tracking
 
-import com.one.app.domain.activity.ActivityMetricsCalculator
 import com.one.app.domain.activity.ActivityRepository
 import com.one.app.domain.activity.ActivitySession
 import com.one.app.domain.activity.ActivityStateMachine
 import com.one.app.domain.activity.ActivityStatus
+import com.one.app.domain.activity.ActivitySummaryCalculator
 
 /**
  * Regras puras executadas pelos Workers para consolidar métricas finais e recuperar
@@ -16,11 +16,18 @@ class ActivitySessionConsolidator(
     suspend fun consolidateCompletedSession(sessionId: Long): ActivitySession? {
         val session = activityRepository.getSession(sessionId) ?: return null
         val points = activityRepository.getTrackPoints(sessionId)
-        val recomputedDistance = ActivityMetricsCalculator.calculateTotalDistanceMeters(
-            points = points,
+        val computed = ActivitySummaryCalculator.computeMetrics(
             activityType = session.type,
+            activeDurationMillis = session.activeDurationMillis,
+            points = points,
         )
-        val updated = session.copy(totalDistanceMeters = recomputedDistance)
+        val updated = session.copy(
+            totalDistanceMeters = computed.totalDistanceMeters,
+            averageSpeedMps = computed.averageSpeedMps,
+            maxSpeedMps = computed.maxSpeedMps,
+            averagePaceSecondsPerKm = computed.averagePaceSecondsPerKm,
+            validPointCount = computed.validPointCount,
+        )
         activityRepository.updateSession(updated)
         return updated
     }
@@ -37,11 +44,18 @@ class ActivitySessionConsolidator(
         )
         val interrupted = ActivityStateMachine.markInterrupted(activeSession, interruptionTimestamp)
         val points = activityRepository.getTrackPoints(activeSession.id)
-        val recomputedDistance = ActivityMetricsCalculator.calculateTotalDistanceMeters(
-            points = points,
+        val computed = ActivitySummaryCalculator.computeMetrics(
             activityType = interrupted.type,
+            activeDurationMillis = interrupted.activeDurationMillis,
+            points = points,
         )
-        val finalSession = interrupted.copy(totalDistanceMeters = recomputedDistance)
+        val finalSession = interrupted.copy(
+            totalDistanceMeters = computed.totalDistanceMeters,
+            averageSpeedMps = computed.averageSpeedMps,
+            maxSpeedMps = computed.maxSpeedMps,
+            averagePaceSecondsPerKm = computed.averagePaceSecondsPerKm,
+            validPointCount = computed.validPointCount,
+        )
         activityRepository.updateSession(finalSession)
         return finalSession
     }

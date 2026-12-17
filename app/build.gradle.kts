@@ -95,6 +95,8 @@ dependencies {
     // WorkManager for session finalization/recovery and Google Play Services Location
     implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.play.services.location)
+    // OpenStreetMap map rendering (free, no API key required)
+    implementation(libs.osmdroid.android)
 
     // Local JVM unit tests
     testImplementation(libs.junit)

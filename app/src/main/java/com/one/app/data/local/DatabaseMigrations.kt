@@ -47,4 +47,13 @@ object DatabaseMigrations {
             )
         }
     }
+
+    val MIGRATION_2_3: Migration = object : Migration(2, 3) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE `activity_sessions` ADD COLUMN `averageSpeedMps` REAL")
+            db.execSQL("ALTER TABLE `activity_sessions` ADD COLUMN `maxSpeedMps` REAL")
+            db.execSQL("ALTER TABLE `activity_sessions` ADD COLUMN `averagePaceSecondsPerKm` REAL")
+            db.execSQL("ALTER TABLE `activity_sessions` ADD COLUMN `validPointCount` INTEGER NOT NULL DEFAULT 0")
+        }
+    }
 }

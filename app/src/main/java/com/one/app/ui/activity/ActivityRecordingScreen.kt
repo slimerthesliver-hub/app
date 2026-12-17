@@ -94,6 +94,7 @@ fun ActivityRecordingRoute(
     trackingCoordinator: ActivityTrackingCoordinator,
     serviceLauncher: TrackingServiceLauncher,
     onNavigateHome: () -> Unit,
+    onActivityFinished: (Long) -> Unit = {},
     modifier: Modifier = Modifier,
     viewModel: ActivityRecordingViewModel = viewModel(
         factory = ActivityRecordingViewModel.factory(
@@ -108,6 +109,13 @@ fun ActivityRecordingRoute(
     val lifecycleOwner = LocalLifecycleOwner.current
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var hasRequestedPermissionsOnce by rememberSaveable { mutableStateOf(false) }
+
+    LaunchedEffect(uiState.completedSession?.id) {
+        val completedId = uiState.completedSession?.id
+        if (completedId != null) {
+            onActivityFinished(completedId)
+        }
+    }
 
     fun refreshPermissions() {
         val status = evaluateLocationPermissionStatus(

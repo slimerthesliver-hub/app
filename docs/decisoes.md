@@ -74,3 +74,27 @@
 - [x] Build (`assembleDebug`), `lintDebug` (`0` erros), `32/32` testes unitários e `10/10` testes instrumentados (incluindo migração Room `1 -> 2`) aprovados no emulador `Medium_Phone_API_37.0`.
 - [x] Mudanças versionadas no Git na branch `main`.
 - [ ] Checklist de campo executado em aparelho Android físico *(pendente de execução em dispositivo real antes de acoplar XP/progressão).*
+
+---
+
+## 6. Decisões — Sprint 3 (Métricas, Percurso e Armazenamento Local)
+
+> **Objetivo da Sprint 3:** Exibir o resumo completo de uma atividade (distância, duração líquida, velocidade média, velocidade máxima e pace para corrida), apresentar o percurso segmentado no mapa e salvar todos os dados localmente no Room v3 (`MIGRATION_2_3`). *(Aprovado na Sprint 3 Review)*
+
+| # | Decisão | Definição adotada | Status |
+|---|---|---|---|
+| 1 | **Provedor de mapas** | **`osmdroid` (`OpenStreetMap`, gratuito e sem chave de API)** encapsulado em `RouteMapView` com cache em `cacheDir`, atribuição `© OpenStreetMap contributors` e **fallback vetorial local (`Canvas`)** quando o dispositivo está sem internet. | **Fechado** (aprovado na Sprint 3 Review) |
+| 2 | **Métricas sem dados GPS suficientes** | Exibir `-- km/h` (velocidade média/máxima indisponível) e `-- /km` (pace indisponível), evitando `NaN`/`Infinity` ou zeros enganosos. | **Fechado** (aprovado na Sprint 3 Review) |
+| 3 | **Distância mínima para pace na corrida** | Piso de **`50 m`** (`MIN_PACE_DISTANCE_METERS`) para exibir pace médio em corrida; abaixo disso exibe `-- /km`. Pace não é exibido em ciclismo. | **Fechado** (aprovado na Sprint 3 Review) |
+| 4 | **Fallback do mapa sem internet** | Em modo offline, renderizar os segmentos salvos no Room sobre grade neutra vetorial local com marcadores de início/fim e aviso discreto de modo offline. | **Fechado** (aprovado na Sprint 3 Review) |
+| 5 | **Histórico na Home** | Listar todos os treinos concluídos salvos localmente como cards clicáveis que abrem `ActivitySummaryScreen` offline. | **Fechado** (aprovado na Sprint 3 Review) |
+| 6 | **Schema local Room v3** | Migração explícita `MIGRATION_2_3` adicionando `averageSpeedMps`, `maxSpeedMps`, `averagePaceSecondsPerKm` e `validPointCount` em `activity_sessions`, com recálculo retroativo automático para sessões migradas da Sprint 2. | **Fechado** (aprovado na Sprint 3 Review) |
+
+### Checkpoint da Sprint 3
+
+- [x] Seis decisões da Sprint 3 registradas e fechadas em `docs/decisoes.md` após Sprint 3 Review.
+- [x] Cálculo e exibição de distância, duração líquida, velocidade média, velocidade máxima e pace (exclusivo de corrida) implementados e persistidos no Room v3 (`MIGRATION_2_3` + `3.json`).
+- [x] Visualização de percurso no mapa (`osmdroid` online + fallback vetorial local offline) e histórico clicável na Home implementados.
+- [x] Build (`assembleDebug`), `lintDebug` (`0` erros), `40/40` testes unitários e `14/14` testes instrumentados (incluindo migrações Room `1 -> 3` e `2 -> 3` e fluxos offline) aprovados no emulador `Medium_Phone_API_37.0`.
+- [x] Mudanças versionadas no Git na branch `main`.
+- [ ] Validação prática em aparelho Android físico em modo avião/campo *(pendente junto ao teste de campo da Sprint 2).*

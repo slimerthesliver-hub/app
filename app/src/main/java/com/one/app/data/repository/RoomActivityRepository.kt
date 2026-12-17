@@ -33,6 +33,9 @@ class RoomActivityRepository(
     override fun observeCompletedSessions(): Flow<List<ActivitySession>> =
         activityDao.observeCompletedSessions().map { entities -> entities.map { it.toDomain() } }
 
+    override fun observeTrackPoints(sessionId: Long): Flow<List<TrackPoint>> =
+        activityDao.observeTrackPoints(sessionId).map { entities -> entities.map { it.toDomain() } }
+
     override suspend fun createSession(session: ActivitySession): Long =
         activityDao.insertSession(session.toEntity())
 
@@ -61,6 +64,10 @@ class RoomActivityRepository(
             lastResumedAtMillis = lastResumedAtMillis,
             totalDistanceMeters = totalDistanceMeters,
             currentSegmentIndex = currentSegmentIndex,
+            averageSpeedMps = averageSpeedMps,
+            maxSpeedMps = maxSpeedMps,
+            averagePaceSecondsPerKm = averagePaceSecondsPerKm,
+            validPointCount = validPointCount,
         )
 
     private fun ActivitySession.toEntity(): ActivitySessionEntity =
@@ -74,6 +81,10 @@ class RoomActivityRepository(
             lastResumedAtMillis = lastResumedAtMillis,
             totalDistanceMeters = totalDistanceMeters,
             currentSegmentIndex = currentSegmentIndex,
+            averageSpeedMps = averageSpeedMps,
+            maxSpeedMps = maxSpeedMps,
+            averagePaceSecondsPerKm = averagePaceSecondsPerKm,
+            validPointCount = validPointCount,
         )
 
     private fun TrackPointEntity.toDomain(): TrackPoint =

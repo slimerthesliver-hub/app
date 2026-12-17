@@ -47,6 +47,8 @@ object HomeTestTags {
     const val START_RUNNING_BUTTON = "home_start_running_button"
     const val START_CYCLING_BUTTON = "home_start_cycling_button"
     const val RESUME_ACTIVE_BUTTON = "home_resume_active_button"
+
+    fun completedSessionCard(sessionId: Long): String = "home_completed_session_$sessionId"
 }
 
 @Composable
@@ -55,6 +57,7 @@ fun HomeRoute(
     activityRepository: ActivityRepository,
     onStartActivity: (ActivityType) -> Unit,
     onOpenActiveSession: () -> Unit,
+    onOpenSessionSummary: (Long) -> Unit,
     modifier: Modifier = Modifier,
     viewModel: HomeViewModel = viewModel(
         factory = HomeViewModel.factory(
@@ -68,6 +71,7 @@ fun HomeRoute(
         uiState = uiState,
         onStartActivity = onStartActivity,
         onOpenActiveSession = onOpenActiveSession,
+        onOpenSessionSummary = onOpenSessionSummary,
         modifier = modifier,
     )
 }
@@ -78,6 +82,7 @@ fun HomeScreen(
     uiState: HomeUiState,
     onStartActivity: (ActivityType) -> Unit = {},
     onOpenActiveSession: () -> Unit = {},
+    onOpenSessionSummary: (Long) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     Scaffold(
@@ -241,29 +246,43 @@ fun HomeScreen(
                     }
 
                     if (uiState.completedSessions.isNotEmpty()) {
-                        OutlinedCard(modifier = Modifier.fillMaxWidth()) {
-                            Column(
-                                modifier = Modifier.padding(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.home_recent_activities_title),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                                uiState.completedSessions.take(5).forEach { session ->
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.home_recent_activities_title),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            uiState.completedSessions.forEach { session ->
+                                OutlinedCard(
+                                    onClick = { onOpenSessionSummary(session.id) },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag(HomeTestTags.completedSessionCard(session.id)),
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(14.dp),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp),
                                     ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                        ) {
+                                            Text(
+                                                text = session.type.displayName,
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.SemiBold,
+                                            )
+                                            Text(
+                                                text = "${ActivityFormatters.formatDuration(session.activeDurationMillis)} • ${ActivityFormatters.formatDistanceKm(session.totalDistanceMeters)}",
+                                                style = MaterialTheme.typography.bodyMedium,
+                                            )
+                                        }
                                         Text(
-                                            text = session.type.displayName,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            fontWeight = FontWeight.Medium,
-                                        )
-                                        Text(
-                                            text = "${ActivityFormatters.formatDuration(session.activeDurationMillis)} • ${ActivityFormatters.formatDistanceKm(session.totalDistanceMeters)}",
-                                            style = MaterialTheme.typography.bodyMedium,
+                                            text = stringResource(R.string.home_recent_activity_tap_hint),
+                                            style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
                                     }
