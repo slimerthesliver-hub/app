@@ -2,6 +2,10 @@ package com.one.app.ui.navigation
 
 import com.one.app.domain.Character
 import com.one.app.domain.Race
+import com.one.app.domain.activity.ActivitySession
+import com.one.app.domain.activity.ActivityStatus
+import com.one.app.domain.activity.ActivityType
+import com.one.app.testutil.FakeActivityRepository
 import com.one.app.testutil.FakeCharacterRepository
 import com.one.app.testutil.MainDispatcherRule
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -18,8 +22,10 @@ class AppStartupViewModelTest {
 
     @Test
     fun `routes to character creation when no character exists`() = runTest {
-        val repository = FakeCharacterRepository(initialCharacter = null)
-        val viewModel = AppStartupViewModel(repository)
+        val viewModel = AppStartupViewModel(
+            characterRepository = FakeCharacterRepository(initialCharacter = null),
+            activityRepository = FakeActivityRepository(),
+        )
 
         assertEquals(
             StartupUiState.Ready(AppDestinations.CHARACTER_CREATION),
@@ -28,14 +34,37 @@ class AppStartupViewModelTest {
     }
 
     @Test
-    fun `routes to home when character already exists`() = runTest {
-        val repository = FakeCharacterRepository(
-            initialCharacter = Character(name = "Aria", race = Race.HUMANO),
+    fun `routes to home when character exists and no active session`() = runTest {
+        val viewModel = AppStartupViewModel(
+            characterRepository = FakeCharacterRepository(
+                initialCharacter = Character(name = "Aria", race = Race.HUMANO),
+            ),
+            activityRepository = FakeActivityRepository(),
         )
-        val viewModel = AppStartupViewModel(repository)
 
         assertEquals(
             StartupUiState.Ready(AppDestinations.HOME),
+            viewModel.uiState.value,
+        )
+    }
+
+    @Test
+    fun `routes directly to activity recording when open session exists`() = runTest {
+        val activeSession = ActivitySession(
+            id = 1L,
+            type = ActivityType.CYCLING,
+            status = ActivityStatus.PAUSED,
+            startedAtMillis = 1_000L,
+        )
+        val viewModel = AppStartupViewModel(
+            characterRepository = FakeCharacterRepository(
+                initialCharacter = Character(name = "Aria", race = Race.HUMANO),
+            ),
+            activityRepository = FakeActivityRepository(initialSessions = listOf(activeSession)),
+        )
+
+        assertEquals(
+            StartupUiState.Ready(AppDestinations.ACTIVITY_RECORDING_PATTERN),
             viewModel.uiState.value,
         )
     }

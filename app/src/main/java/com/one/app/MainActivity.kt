@@ -11,10 +11,15 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        val characterRepository = (application as OneApplication).appContainer.characterRepository
+        val container = (application as OneApplication).appContainer
         setContent {
             OneTheme {
-                AppNavHost(characterRepository = characterRepository)
+                AppNavHost(
+                    characterRepository = container.characterRepository,
+                    activityRepository = container.activityRepository,
+                    trackingCoordinator = container.activityTrackingCoordinator,
+                    trackingServiceLauncher = container.trackingServiceLauncher,
+                )
             }
         }
     }

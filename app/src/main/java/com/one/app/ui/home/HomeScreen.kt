@@ -3,16 +3,19 @@ package com.one.app.ui.home
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -32,24 +35,39 @@ import com.one.app.R
 import com.one.app.domain.Character
 import com.one.app.domain.CharacterRepository
 import com.one.app.domain.Race
+import com.one.app.domain.activity.ActivityRepository
+import com.one.app.domain.activity.ActivityStatus
+import com.one.app.domain.activity.ActivityType
+import com.one.app.ui.activity.ActivityFormatters
 import com.one.app.ui.theme.OneTheme
 
 object HomeTestTags {
     const val CHARACTER_NAME = "home_character_name"
     const val CHARACTER_RACE = "home_character_race"
+    const val START_RUNNING_BUTTON = "home_start_running_button"
+    const val START_CYCLING_BUTTON = "home_start_cycling_button"
+    const val RESUME_ACTIVE_BUTTON = "home_resume_active_button"
 }
 
 @Composable
 fun HomeRoute(
     characterRepository: CharacterRepository,
+    activityRepository: ActivityRepository,
+    onStartActivity: (ActivityType) -> Unit,
+    onOpenActiveSession: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: HomeViewModel = viewModel(
-        factory = HomeViewModel.factory(characterRepository),
+        factory = HomeViewModel.factory(
+            characterRepository = characterRepository,
+            activityRepository = activityRepository,
+        ),
     ),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     HomeScreen(
         uiState = uiState,
+        onStartActivity = onStartActivity,
+        onOpenActiveSession = onOpenActiveSession,
         modifier = modifier,
     )
 }
@@ -58,6 +76,8 @@ fun HomeRoute(
 @Composable
 fun HomeScreen(
     uiState: HomeUiState,
+    onStartActivity: (ActivityType) -> Unit = {},
+    onOpenActiveSession: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     Scaffold(
@@ -136,6 +156,122 @@ fun HomeScreen(
                         }
                     }
 
+                    val activeSession = uiState.activeSession
+                    if (activeSession != null) {
+                        val activeStatusLabel = when (activeSession.status) {
+                            ActivityStatus.RECORDING -> stringResource(R.string.activity_status_recording)
+                            ActivityStatus.PAUSED -> stringResource(R.string.activity_status_paused)
+                            ActivityStatus.INTERRUPTED -> stringResource(R.string.activity_status_interrupted)
+                            ActivityStatus.COMPLETED -> stringResource(R.string.activity_status_completed)
+                        }
+                        Card(
+                            colors = CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            ),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.home_active_session_title),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                )
+                                Text(
+                                    text = stringResource(
+                                        R.string.home_active_session_body,
+                                        activeSession.type.displayName,
+                                        activeStatusLabel,
+                                    ),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                )
+                                Button(
+                                    onClick = onOpenActiveSession,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag(HomeTestTags.RESUME_ACTIVE_BUTTON),
+                                ) {
+                                    Text(text = stringResource(R.string.home_resume_active_button))
+                                }
+                            }
+                        }
+                    } else {
+                        OutlinedCard(modifier = Modifier.fillMaxWidth()) {
+                            Column(
+                                modifier = Modifier.padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.home_activity_section_title),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                Text(
+                                    text = stringResource(R.string.home_activity_section_subtitle),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    Button(
+                                        onClick = { onStartActivity(ActivityType.RUNNING) },
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag(HomeTestTags.START_RUNNING_BUTTON),
+                                    ) {
+                                        Text(text = stringResource(R.string.home_start_running_button))
+                                    }
+                                    OutlinedButton(
+                                        onClick = { onStartActivity(ActivityType.CYCLING) },
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag(HomeTestTags.START_CYCLING_BUTTON),
+                                    ) {
+                                        Text(text = stringResource(R.string.home_start_cycling_button))
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (uiState.completedSessions.isNotEmpty()) {
+                        OutlinedCard(modifier = Modifier.fillMaxWidth()) {
+                            Column(
+                                modifier = Modifier.padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.home_recent_activities_title),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                uiState.completedSessions.take(5).forEach { session ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                    ) {
+                                        Text(
+                                            text = session.type.displayName,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.Medium,
+                                        )
+                                        Text(
+                                            text = "${ActivityFormatters.formatDuration(session.activeDurationMillis)} • ${ActivityFormatters.formatDistanceKm(session.totalDistanceMeters)}",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
                     OutlinedCard(modifier = Modifier.fillMaxWidth()) {
                         Column(
                             modifier = Modifier.padding(16.dp),
@@ -148,24 +284,6 @@ fun HomeScreen(
                             )
                             Text(
                                 text = character.race.description,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-
-                    OutlinedCard(modifier = Modifier.fillMaxWidth()) {
-                        Column(
-                            modifier = Modifier.padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Text(
-                                text = stringResource(R.string.home_next_sprints_title),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                            Text(
-                                text = stringResource(R.string.home_next_sprints_body),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )

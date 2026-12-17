@@ -9,12 +9,17 @@ import androidx.room.RoomDatabase
  * Banco de dados local Room do aplicativo.
  */
 @Database(
-    entities = [CharacterEntity::class],
-    version = 1,
+    entities = [
+        CharacterEntity::class,
+        ActivitySessionEntity::class,
+        TrackPointEntity::class,
+    ],
+    version = 2,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun characterDao(): CharacterDao
+    abstract fun activityDao(): ActivityDao
 
     companion object {
         private const val DATABASE_NAME = "one_app.db"
@@ -24,6 +29,8 @@ abstract class AppDatabase : RoomDatabase() {
                 context.applicationContext,
                 AppDatabase::class.java,
                 DATABASE_NAME,
-            ).build()
+            )
+                .addMigrations(DatabaseMigrations.MIGRATION_1_2)
+                .build()
     }
 }

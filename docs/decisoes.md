@@ -50,3 +50,19 @@
 - [x] Objetivo da sprint implementado e validado com build, lint (`0` erros), `18/18` testes unitários e `6/6` testes instrumentados no emulador.
 - [x] `.gitignore` de Android criado na raiz do repositório.
 - [x] Repositório Git inicializado na branch `main` (`C:\Program Files\Git\cmd\git.exe`).
+
+---
+
+## 5. Decisões e Suposições — Sprint 2 (Gravação de Atividades por GPS)
+
+> **Objetivo da Sprint 2:** Implementar o fluxo básico de gravação de corrida e ciclismo por GPS com permissões de localização, `ForegroundService`, Room v2 (migração `1 -> 2`) e `WorkManager`, sem cálculos ou regras de XP. *(Suposições iniciais — revisar na Sprint 2 Review)*
+
+| # | Decisão | Definição / Suposição adotada | Status |
+|---|---|---|---|
+| 1 | **Provedor de localização** | **`FusedLocationProviderClient`** (`play-services-location`) encapsulado atrás da interface `ActivityLocationSource` para facilitar troca futura por `LocationManager` se necessário. | Suposição — **revisar na review** |
+| 2 | **Permissão aproximada (`COARSE`)** | **Bloqueia início da gravação** e orienta o usuário a conceder `ACCESS_FINE_LOCATION` (exata), evitando registro impreciso silencioso. | Suposição — **revisar na review** |
+| 3 | **Pausa automática (auto-pause)** | **Não implementada** na Sprint 2; pausa e retomada são exclusivamente manuais. | Suposição — **revisar na review** |
+| 4 | **Critérios iniciais de filtro GPS** | Limiar `accuracy <= 30 m`, deslocamento mínimo `>= 1 m`, velocidade máxima plausível `13 m/s` (corrida) e `28 m/s` (ciclismo), timeout de sinal perdido em `15 s`. | Suposição — **calibrar em aparelho real** |
+| 5 | **Escopo do `WorkManager`** | Usado para consolidação assíncrona de distância pós-encerramento (`ActivityFinalizationWorker`) e recuperação de sessão interrompida após morte de processo (`RecoverInterruptedActivityWorker`); coleta contínua ocorre no `ActivityTrackingService` (`foregroundServiceType="location"`). | Suposição — **revisar na review** |
+| 6 | **Atividades curtas/sem pontos** | Ao confirmar encerramento, a sessão é salva como `COMPLETED` (exibindo resumo com `0.00 km` se não houve deslocamento), sem fluxo extra de descarte nesta sprint. | Suposição — **revisar na review** |
+| 7 | **Cálculos e regras de XP** | **Fora de escopo** da Sprint 2 (nenhum cálculo de XP implementado). | **Fechado** |

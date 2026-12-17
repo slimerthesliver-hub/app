@@ -5,7 +5,7 @@
     <string name="creation_screen_subtitle">Escolha seu nome e sua linhagem antes de partir para a jornada.</string>
     <string name="creation_name_label">Nome do personagem</string>
     <string name="creation_name_placeholder">Ex.: Thorin</string>
-    <string name="creation_name_counter">%1$d/%2$d caracteres</string>
+    <string name="creation_name_counter">%1$d/%2$d</string>
     <string name="creation_name_error_empty">Informe um nome para o personagem.</string>
     <string name="creation_name_error_too_long">O nome deve ter no máximo %1$d caracteres.</string>
     <string name="creation_name_error_line_break">O nome não pode conter quebras de linha.</string>
@@ -19,7 +19,67 @@
     <string name="home_screen_title">Seu Personagem</string>
     <string name="home_race_label">Raça: %1$s</string>
     <string name="home_lore_title">Crônica da linhagem</string>
-    <string name="home_next_sprints_title">Próximos passos da jornada</string>
-    <string name="home_next_sprints_body">Seu herói está pronto. Em sprints futuras, suas corridas e pedaladas vão impulsionar missões e progresso pelo reino.</string>
+    <string name="home_activity_section_title">Gravar atividade por GPS</string>
+    <string name="home_activity_section_subtitle">Escolha a modalidade para iniciar o rastreamento da sua rota.</string>
+    <string name="home_start_running_button">Iniciar Corrida</string>
+    <string name="home_start_cycling_button">Iniciar Ciclismo</string>
+    <string name="home_active_session_title">Atividade em andamento</string>
+    <string name="home_active_session_body">Você possui uma sessão de %1$s (%2$s). Volte para a tela de gravação para acompanhar, retomar ou encerrar.</string>
+    <string name="home_resume_active_button">Abrir atividade em andamento</string>
+    <string name="home_recent_activities_title">Atividades gravadas</string>
     <string name="home_missing_character">Nenhum personagem encontrado.</string>
+
+    <string name="activity_screen_title">Gravação de Atividade</string>
+    <string name="activity_select_type_label">Modalidade</string>
+    <string name="activity_metric_duration_label">Tempo líquido</string>
+    <string name="activity_metric_distance_label">Distância</string>
+    <string name="activity_status_ready">Pronto para iniciar</string>
+    <string name="activity_status_recording">Gravando</string>
+    <string name="activity_status_paused">Pausada</string>
+    <string name="activity_status_interrupted">Interrompida — toque em Retomar ou Encerrar</string>
+    <string name="activity_status_completed">Finalizada</string>
+
+    <string name="activity_gps_acquiring">Buscando sinal GPS…</string>
+    <string name="activity_gps_available">Sinal GPS ativo</string>
+    <string name="activity_gps_weak">Sinal GPS fraco — aguardando maior precisão</string>
+    <string name="activity_gps_lost">Sinal GPS perdido — mantendo cronômetro ativo</string>
+    <string name="activity_gps_provider_disabled">GPS desativado no aparelho — ative a localização para continuar registrando a rota</string>
+
+    <string name="activity_start_button">Iniciar gravação</string>
+    <string name="activity_pause_button">Pausar</string>
+    <string name="activity_resume_button">Retomar</string>
+    <string name="activity_finish_button">Encerrar</string>
+    <string name="activity_back_home_button">Voltar para a Home</string>
+
+    <string name="activity_permission_title">Permissão de localização exata necessária</string>
+    <string name="activity_permission_rationale">Para registrar sua rota e distância com precisão na corrida ou ciclismo, o app precisa de acesso à localização exata durante a atividade.</string>
+    <string name="activity_permission_coarse_only">Você concedeu apenas localização aproximada. Ative a localização exata para iniciar a gravação por GPS.</string>
+    <string name="activity_permission_permanently_denied">A permissão de localização foi negada permanentemente. Abra as configurações do aplicativo para ativar a localização exata.</string>
+    <string name="activity_permission_grant_button">Conceder permissão</string>
+    <string name="activity_permission_settings_button">Abrir configurações</string>
+    <string name="activity_notifications_denied_warning">Notificações desativadas: o indicador de gravação na barra de status pode ficar oculto.</string>
+
+    <string name="activity_finish_dialog_title">Encerrar atividade?</string>
+    <string name="activity_finish_dialog_body">A gravação será finalizada e salva no seu dispositivo.</string>
+    <string name="activity_finish_dialog_confirm">Confirmar encerramento</string>
+    <string name="activity_finish_dialog_cancel">Cancelar</string>
+
+    <string name="activity_leave_dialog_title">Atividade em andamento</string>
+    <string name="activity_leave_dialog_body">Sair desta tela não encerra a gravação. O rastreamento continuará ativo até você encerrar explicitamente.</string>
+    <string name="activity_leave_dialog_stay">Continuar aqui</string>
+    <string name="activity_leave_dialog_leave">Ir para a Home</string>
+
+    <string name="activity_summary_title">Resumo da atividade</string>
+    <string name="activity_summary_saved_badge">Salva localmente</string>
+    <string name="activity_summary_type_label">Modalidade: %1$s</string>
+
+    <string name="notification_channel_tracking_name">Gravação de atividade</string>
+    <string name="notification_channel_tracking_description">Mantém o rastreamento por GPS ativo enquanto uma corrida ou pedalada está em andamento.</string>
+    <string name="notification_tracking_title">%1$s em andamento</string>
+    <string name="notification_tracking_generic_title">Atividade em andamento</string>
+    <string name="notification_tracking_acquiring">Buscando sinal GPS…</string>
+    <string name="notification_status_recording">Gravando</string>
+    <string name="notification_status_paused">Pausada</string>
+    <string name="notification_status_gps_lost">Sinal GPS perdido</string>
+    <string name="notification_status_gps_off">GPS desativado</string>
 </resources>

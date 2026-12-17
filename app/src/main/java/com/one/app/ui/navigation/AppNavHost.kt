@@ -10,23 +10,36 @@ import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
 import com.one.app.domain.CharacterRepository
+import com.one.app.domain.activity.ActivityRepository
+import com.one.app.domain.activity.ActivityType
+import com.one.app.tracking.ActivityTrackingCoordinator
+import com.one.app.tracking.TrackingServiceLauncher
+import com.one.app.ui.activity.ActivityRecordingRoute
 import com.one.app.ui.creation.CharacterCreationRoute
 import com.one.app.ui.home.HomeRoute
 
 /**
- * Grafo de navegação principal conectando a criação inicial à tela Home.
+ * Grafo de navegação principal conectando criação de personagem, Home e gravação de atividades.
  */
 @Composable
 fun AppNavHost(
     characterRepository: CharacterRepository,
+    activityRepository: ActivityRepository,
+    trackingCoordinator: ActivityTrackingCoordinator,
+    trackingServiceLauncher: TrackingServiceLauncher,
     modifier: Modifier = Modifier,
     navController: NavHostController = rememberNavController(),
     startupViewModel: AppStartupViewModel = viewModel(
-        factory = AppStartupViewModel.factory(characterRepository),
+        factory = AppStartupViewModel.factory(
+            characterRepository = characterRepository,
+            activityRepository = activityRepository,
+        ),
     ),
 ) {
     val startupState by startupViewModel.uiState.collectAsStateWithLifecycle()
@@ -62,7 +75,50 @@ fun AppNavHost(
                 }
 
                 composable(AppDestinations.HOME) {
-                    HomeRoute(characterRepository = characterRepository)
+                    HomeRoute(
+                        characterRepository = characterRepository,
+                        activityRepository = activityRepository,
+                        onStartActivity = { activityType ->
+                            navController.navigate(AppDestinations.activityRecordingRoute(activityType)) {
+                                launchSingleTop = true
+                            }
+                        },
+                        onOpenActiveSession = {
+                            navController.navigate(AppDestinations.activityRecordingRoute()) {
+                                launchSingleTop = true
+                            }
+                        },
+                    )
+                }
+
+                composable(
+                    route = AppDestinations.ACTIVITY_RECORDING_PATTERN,
+                    arguments = listOf(
+                        navArgument(AppDestinations.ARG_ACTIVITY_TYPE) {
+                            type = NavType.StringType
+                            defaultValue = ActivityType.RUNNING.storageKey
+                        },
+                    ),
+                ) { backStackEntry ->
+                    val typeKey = backStackEntry.arguments?.getString(AppDestinations.ARG_ACTIVITY_TYPE)
+                        ?: ActivityType.RUNNING.storageKey
+                    val initialType = runCatching { ActivityType.fromStorageKey(typeKey) }
+                        .getOrDefault(ActivityType.RUNNING)
+
+                    ActivityRecordingRoute(
+                        initialActivityType = initialType,
+                        activityRepository = activityRepository,
+                        trackingCoordinator = trackingCoordinator,
+                        serviceLauncher = trackingServiceLauncher,
+                        onNavigateHome = {
+                            navController.navigate(AppDestinations.HOME) {
+                                popUpTo(navController.graph.startDestinationId) {
+                                    inclusive = true
+                                }
+                                launchSingleTop = true
+                            }
+                        },
+                    )
                 }
             }
         }
