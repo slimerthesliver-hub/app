@@ -53,16 +53,24 @@
 
 ---
 
-## 5. Decisões e Suposições — Sprint 2 (Gravação de Atividades por GPS)
+## 5. Decisões — Sprint 2 (Gravação de Atividades por GPS)
 
-> **Objetivo da Sprint 2:** Implementar o fluxo básico de gravação de corrida e ciclismo por GPS com permissões de localização, `ForegroundService`, Room v2 (migração `1 -> 2`) e `WorkManager`, sem cálculos ou regras de XP. *(Suposições iniciais — revisar na Sprint 2 Review)*
+> **Objetivo da Sprint 2:** Implementar o fluxo básico de gravação de corrida e ciclismo por GPS com permissões de localização, `ForegroundService`, Room v2 (migração `1 -> 2`) e `WorkManager`, sem cálculos ou regras de XP. *(Aprovado na Sprint 2 Review)*
 
-| # | Decisão | Definição / Suposição adotada | Status |
+| # | Decisão | Definição adotada | Status |
 |---|---|---|---|
-| 1 | **Provedor de localização** | **`FusedLocationProviderClient`** (`play-services-location`) encapsulado atrás da interface `ActivityLocationSource` para facilitar troca futura por `LocationManager` se necessário. | Suposição — **revisar na review** |
-| 2 | **Permissão aproximada (`COARSE`)** | **Bloqueia início da gravação** e orienta o usuário a conceder `ACCESS_FINE_LOCATION` (exata), evitando registro impreciso silencioso. | Suposição — **revisar na review** |
-| 3 | **Pausa automática (auto-pause)** | **Não implementada** na Sprint 2; pausa e retomada são exclusivamente manuais. | Suposição — **revisar na review** |
-| 4 | **Critérios iniciais de filtro GPS** | Limiar `accuracy <= 30 m`, deslocamento mínimo `>= 1 m`, velocidade máxima plausível `13 m/s` (corrida) e `28 m/s` (ciclismo), timeout de sinal perdido em `15 s`. | Suposição — **calibrar em aparelho real** |
-| 5 | **Escopo do `WorkManager`** | Usado para consolidação assíncrona de distância pós-encerramento (`ActivityFinalizationWorker`) e recuperação de sessão interrompida após morte de processo (`RecoverInterruptedActivityWorker`); coleta contínua ocorre no `ActivityTrackingService` (`foregroundServiceType="location"`). | Suposição — **revisar na review** |
-| 6 | **Atividades curtas/sem pontos** | Ao confirmar encerramento, a sessão é salva como `COMPLETED` (exibindo resumo com `0.00 km` se não houve deslocamento), sem fluxo extra de descarte nesta sprint. | Suposição — **revisar na review** |
+| 1 | **Provedor de localização** | **`FusedLocationProviderClient`** (`play-services-location`, gratuito) encapsulado atrás da interface `ActivityLocationSource` para facilitar troca/fallback futuro por `LocationManager` se necessário. | **Fechado** (aprovado na Sprint 2 Review) |
+| 2 | **Permissão aproximada (`COARSE`)** | **Bloqueia início da gravação** e orienta o usuário a conceder `ACCESS_FINE_LOCATION` (exata), evitando registro impreciso silencioso. | **Fechado** (aprovado na Sprint 2 Review) |
+| 3 | **Pausa automática (auto-pause)** | **Não implementada** na Sprint 2; pausa e retomada são exclusivamente manuais. | **Fechado** (aprovado na Sprint 2 Review) |
+| 4 | **Critérios iniciais de filtro GPS** | Limiar `accuracy <= 30 m`, deslocamento mínimo `>= 1 m`, velocidade máxima plausível `13 m/s` (corrida) e `28 m/s` (ciclismo), timeout de sinal perdido em `15 s`. | **Fechado** (aprovado na Sprint 2 Review — calibrar após teste em aparelho real) |
+| 5 | **Escopo do `WorkManager`** | Usado para consolidação assíncrona de distância pós-encerramento (`ActivityFinalizationWorker`) e recuperação de sessão interrompida após morte de processo (`RecoverInterruptedActivityWorker`); coleta contínua ocorre no `ActivityTrackingService` (`foregroundServiceType="location"`). | **Fechado** (aprovado na Sprint 2 Review) |
+| 6 | **Atividades curtas/sem pontos** | Ao confirmar encerramento, a sessão é salva como `COMPLETED` (exibindo resumo com `0.00 km` se não houve deslocamento), sem fluxo extra de descarte nesta sprint. | **Fechado** (aprovado na Sprint 2 Review) |
 | 7 | **Cálculos e regras de XP** | **Fora de escopo** da Sprint 2 (nenhum cálculo de XP implementado). | **Fechado** |
+
+### Checkpoint da Sprint 2
+
+- [x] Sete decisões da Sprint 2 registradas e fechadas em `docs/decisoes.md` após Sprint 2 Review.
+- [x] Fluxo de Corrida e Ciclismo (iniciar, pausar, retomar, encerrar com confirmação e resumo sem XP) implementado com `ForegroundService`, Room v2 (`MIGRATION_1_2`) e `WorkManager`.
+- [x] Build (`assembleDebug`), `lintDebug` (`0` erros), `32/32` testes unitários e `10/10` testes instrumentados (incluindo migração Room `1 -> 2`) aprovados no emulador `Medium_Phone_API_37.0`.
+- [x] Mudanças versionadas no Git na branch `main`.
+- [ ] Checklist de campo executado em aparelho Android físico *(pendente de execução em dispositivo real antes de acoplar XP/progressão).*
