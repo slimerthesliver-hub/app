@@ -24,4 +24,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "One"
-include(":app")
+include(":app", ":backend")

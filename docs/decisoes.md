@@ -146,3 +146,24 @@
 - [x] Build (`assembleDebug`), `lintDebug` (`0` erros), `56/56` testes unitários e `20/20` testes instrumentados aprovados no emulador `Medium_Phone_API_37.0`.
 - [x] Mudanças versionadas no Git na branch `main`.
 - [ ] Validação prática em aparelho Android físico *(pendente junto ao teste de campo das Sprints 2–4).*
+
+---
+
+## 9. Migração de Backend — PostgreSQL Próprio + API HTTP Ktor (`:backend`)
+
+Para substituir a dependência do Supabase mantendo todas as regras das Sprints 1–5 e a arquitetura offline-first:
+
+- **Módulo `:backend` (Kotlin JVM 17 + Ktor + HikariCP + PostgreSQL JDBC):**
+  - Substitui Supabase Auth, PostgREST e RPCs por uma API REST própria (`/health`, `/api/v1/auth/*`, `/api/v1/character`, `/api/v1/activities/sync`, `/api/v1/activities`, `/api/v1/activities/{clientId}/progression`, `/api/v1/progression`).
+  - O aplicativo Android **nunca** se conecta diretamente à porta `5432` do PostgreSQL; toda comunicação passa pela API HTTP com JWT HS256 e refresh token opaco com rotação e revogação persistida em SHA-256.
+  - Senhas são armazenadas apenas como hash `PBKDF2WithHmacSHA256` (120.000 iterações + salt aleatório de 16 bytes + verificação em tempo constante).
+- **Esquema PostgreSQL compatível com e sem PostGIS (`backend/src/main/resources/db/migration/V1__initial_schema.sql`):**
+  - Executa automaticamente no startup do `:backend` contra PostgreSQL puro (como o PostgreSQL 18 instalado localmente) sem exigir a extensão PostGIS.
+  - Quando a extensão `postgis` estiver instalada no servidor PostgreSQL (por exemplo via `docker-compose.yml` com `postgis/postgis:16-3.4`), o script ativa automaticamente a coluna `activities.route_geom` e o índice espacial `GIST`.
+- **Migração limpa no cliente Android (`:app`):**
+  - `SupabaseConfig`, `SupabaseAuthRepository` e `SupabaseRemoteSyncDataSource` substituídos por `BackendConfig`, `BackendAuthRepository` e `BackendRemoteSyncDataSource`.
+  - Contratos de domínio (`AuthRepository`, `RemoteSyncDataSource`), Room v5, `SyncOrchestrator`, `SyncWorker` e todas as telas Compose permanecem preservados sem quebra.
+  - `local.properties` (ignorado pelo Git) injeta apenas `backend.baseUrl` (ex.: `http://10.0.2.2:8080` para o emulador Android).
+  - `app/src/debug/res/xml/network_security_config.xml` libera HTTP local exclusivamente para `10.0.2.2`, `localhost` e `127.0.0.1` em builds `debug`; builds `release` permanecem estritamente HTTPS.
+- **Segredos e credenciais:**
+  - Nenhuma senha de banco (`DATABASE_PASSWORD`) ou chave de assinatura (`JWT_SECRET`) é gravada no código ou no Git; tudo é injetado por variáveis de ambiente no `:backend` (modelo documentado em `backend/.env.example`).

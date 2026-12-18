@@ -95,7 +95,7 @@
     <string name="sync_retry_button">Sincronizar agora</string>
 
     <string name="home_account_card_title">Conta e sincronização</string>
-    <string name="home_account_offline_body">Seus treinos estão salvos localmente. Entre com uma conta para sincronizar com o Supabase.</string>
+    <string name="home_account_offline_body">Seus treinos estão salvos localmente. Entre com uma conta para sincronizar com o servidor.</string>
     <string name="home_account_signed_in_as">Conectado como %1$s</string>
     <string name="home_account_pending_count">%1$d pendência(s) aguardando sincronização</string>
     <string name="home_account_all_synced">Todos os dados estão sincronizados.</string>
@@ -118,7 +118,7 @@
     <string name="auth_error_short_password">A senha deve ter pelo menos 6 caracteres.</string>
     <string name="auth_error_invalid_credentials">E-mail ou senha inválidos.</string>
     <string name="auth_error_network">Sem conexão no momento. Tente novamente quando estiver online.</string>
-    <string name="auth_error_not_configured">Configuração do Supabase não definida neste build.</string>
+    <string name="auth_error_not_configured">Endereço do servidor não configurado neste build.</string>
     <string name="auth_confirmation_required">Conta criada para %1$s. Confirme seu e-mail e depois faça login.</string>
     <string name="auth_back_button">Voltar</string>
 

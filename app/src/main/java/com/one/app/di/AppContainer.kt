@@ -2,11 +2,11 @@ package com.one.app.di
 
 import android.content.Context
 import com.one.app.BuildConfig
+import com.one.app.data.auth.BackendAuthRepository
 import com.one.app.data.auth.KeystoreSessionStorage
-import com.one.app.data.auth.SupabaseAuthRepository
 import com.one.app.data.local.AppDatabase
-import com.one.app.data.remote.SupabaseConfig
-import com.one.app.data.remote.SupabaseRemoteSyncDataSource
+import com.one.app.data.remote.BackendConfig
+import com.one.app.data.remote.BackendRemoteSyncDataSource
 import com.one.app.data.repository.RoomActivityRepository
 import com.one.app.data.repository.RoomCharacterRepository
 import com.one.app.data.repository.RoomProgressionRepository
@@ -57,10 +57,9 @@ class DefaultAppContainer(context: Context) : AppContainer {
             .build()
     }
 
-    private val supabaseConfig: SupabaseConfig by lazy {
-        SupabaseConfig(
-            url = BuildConfig.SUPABASE_URL,
-            publishableKey = BuildConfig.SUPABASE_PUBLISHABLE_KEY,
+    private val backendConfig: BackendConfig by lazy {
+        BackendConfig(
+            baseUrl = BuildConfig.BACKEND_BASE_URL,
         )
     }
 
@@ -96,8 +95,8 @@ class DefaultAppContainer(context: Context) : AppContainer {
     }
 
     override val authRepository: AuthRepository by lazy {
-        SupabaseAuthRepository(
-            config = supabaseConfig,
+        BackendAuthRepository(
+            config = backendConfig,
             httpClient = httpClient,
             sessionStorage = KeystoreSessionStorage(appContext),
             onClearLocalUserData = {
@@ -109,8 +108,8 @@ class DefaultAppContainer(context: Context) : AppContainer {
     }
 
     override val remoteSyncDataSource: RemoteSyncDataSource by lazy {
-        SupabaseRemoteSyncDataSource(
-            config = supabaseConfig,
+        BackendRemoteSyncDataSource(
+            config = backendConfig,
             httpClient = httpClient,
         )
     }

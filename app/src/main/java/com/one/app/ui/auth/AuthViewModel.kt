@@ -111,7 +111,7 @@ class AuthViewModel(
                     _uiState.update {
                         it.copy(
                             isLoading = false,
-                            errorMessage = "Configuração do Supabase não definida neste build.",
+                            errorMessage = "Endereço do servidor não configurado neste build.",
                         )
                     }
                 }

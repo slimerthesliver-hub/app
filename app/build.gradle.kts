@@ -4,7 +4,7 @@ import java.util.Properties
  * Build configuration for the `:app` Android application module.
  *
  * Configures Jetpack Compose UI, Java 17 / Kotlin compilation, Room persistence via KSP,
- * Supabase client configuration via gitignored `local.properties`, and test dependencies.
+ * backend API base URL via gitignored `local.properties`, and test dependencies.
  */
 plugins {
     // Android application plugin for building APKs/AABs
@@ -13,7 +13,7 @@ plugins {
     alias(libs.plugins.kotlin.android)
     // Compose compiler Gradle plugin (required for Kotlin 2.0+ Compose projects)
     alias(libs.plugins.kotlin.compose)
-    // Kotlinx Serialization for Supabase Auth/PostgREST JSON contracts
+    // Kotlinx Serialization for backend API JSON contracts
     alias(libs.plugins.kotlin.serialization)
     // Kotlin Symbol Processing (KSP) for compile-time code generation (e.g., Room)
     alias(libs.plugins.ksp)
@@ -25,10 +25,9 @@ val localProps = Properties().apply {
         file.inputStream().use { load(it) }
     }
 }
-val supabaseUrl = (localProps.getProperty("supabase.url") ?: System.getenv("SUPABASE_URL") ?: "").trim()
-val supabasePublishableKey = (
-    localProps.getProperty("supabase.publishableKey")
-        ?: System.getenv("SUPABASE_PUBLISHABLE_KEY")
+val backendBaseUrl = (
+    localProps.getProperty("backend.baseUrl")
+        ?: System.getenv("BACKEND_BASE_URL")
         ?: ""
 ).trim()
 
@@ -48,8 +47,7 @@ android {
         // Runner used for androidTest instrumentation suites
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
-        buildConfigField("String", "SUPABASE_URL", "\"$supabaseUrl\"")
-        buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"$supabasePublishableKey\"")
+        buildConfigField("String", "BACKEND_BASE_URL", "\"$backendBaseUrl\"")
     }
 
     buildTypes {
@@ -118,7 +116,7 @@ dependencies {
     implementation(libs.play.services.location)
     // OpenStreetMap map rendering (free, no API key required)
     implementation(libs.osmdroid.android)
-    // HTTP client and JSON serialization for Supabase Auth & PostgREST/PostGIS sync
+    // HTTP client and JSON serialization for backend API auth & PostgreSQL sync
     implementation(libs.okhttp)
     implementation(libs.kotlinx.serialization.json)
 
