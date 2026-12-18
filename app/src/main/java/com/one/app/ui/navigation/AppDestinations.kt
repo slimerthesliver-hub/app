@@ -3,11 +3,12 @@ package com.one.app.ui.navigation
 import com.one.app.domain.activity.ActivityType
 
 /**
- * Rotas de navegação das Sprints 1, 2 e 3.
+ * Rotas de navegação das Sprints 1 a 4.
  */
 object AppDestinations {
     const val CHARACTER_CREATION = "character_creation"
     const val HOME = "home"
+    const val AUTH = "auth"
     const val ARG_ACTIVITY_TYPE = "type"
     const val ACTIVITY_RECORDING_PATTERN = "activity_recording?$ARG_ACTIVITY_TYPE={$ARG_ACTIVITY_TYPE}"
     const val ARG_SESSION_ID = "sessionId"

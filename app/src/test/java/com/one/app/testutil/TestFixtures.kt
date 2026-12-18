@@ -2,17 +2,26 @@ package com.one.app.testutil
 
 import com.one.app.domain.Character
 import com.one.app.domain.CharacterRepository
+import com.one.app.domain.LocalCharacterRecord
 import com.one.app.domain.activity.ActivityRepository
 import com.one.app.domain.activity.ActivitySession
 import com.one.app.domain.activity.ActivityStatus
 import com.one.app.domain.activity.ActivityType
 import com.one.app.domain.activity.TrackPoint
+import com.one.app.domain.auth.AuthRepository
+import com.one.app.domain.auth.AuthResult
+import com.one.app.domain.auth.AuthSession
+import com.one.app.domain.sync.RemoteActivityBundle
+import com.one.app.domain.sync.RemoteCharacterDto
+import com.one.app.domain.sync.RemoteSyncDataSource
+import com.one.app.domain.sync.SyncStatus
 import com.one.app.tracking.ActivityWorkScheduler
 import com.one.app.tracking.TrackingServiceLauncher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.TestDispatcher
@@ -21,24 +30,62 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import org.junit.rules.TestWatcher
 import org.junit.runner.Description
+import java.util.UUID
 
 class FakeCharacterRepository(
     initialCharacter: Character? = null,
+    initialSyncStatus: SyncStatus = SyncStatus.PENDING,
 ) : CharacterRepository {
-    private val characterFlow = MutableStateFlow(initialCharacter)
+    private val recordFlow = MutableStateFlow(
+        initialCharacter?.let {
+            LocalCharacterRecord(
+                character = it,
+                clientId = "char-client-1",
+                syncStatus = initialSyncStatus,
+            )
+        },
+    )
     var shouldFailOnSave: Boolean = false
     val savedCharacters = mutableListOf<Character>()
 
-    override fun observeCharacter(): Flow<Character?> = characterFlow.asStateFlow()
+    override fun observeCharacter(): Flow<Character?> = recordFlow.map { it?.character }
 
-    override suspend fun getCharacter(): Character? = characterFlow.value
+    override suspend fun getCharacter(): Character? = recordFlow.value?.character
 
     override suspend fun saveCharacter(character: Character) {
         if (shouldFailOnSave) {
             error("Simulated persistence failure")
         }
         savedCharacters.add(character)
-        characterFlow.value = character
+        val existing = recordFlow.value
+        recordFlow.value = LocalCharacterRecord(
+            character = character,
+            clientId = existing?.clientId ?: UUID.randomUUID().toString(),
+            userId = existing?.userId,
+            syncStatus = SyncStatus.PENDING,
+        )
+    }
+
+    override fun observeCharacterRecord(): Flow<LocalCharacterRecord?> = recordFlow.asStateFlow()
+
+    override suspend fun getCharacterRecord(): LocalCharacterRecord? = recordFlow.value
+
+    override suspend fun upsertCharacterRecord(record: LocalCharacterRecord) {
+        recordFlow.value = record
+    }
+
+    override suspend fun bindCharacterToUser(userId: String, nowMillis: Long) {
+        recordFlow.value = recordFlow.value?.let {
+            if (it.userId.isNullOrBlank()) it.copy(userId = userId, updatedAtMillis = nowMillis) else it
+        }
+    }
+
+    override suspend fun updateCharacterSyncStatus(status: SyncStatus, updatedAtMillis: Long) {
+        recordFlow.value = recordFlow.value?.copy(syncStatus = status, updatedAtMillis = updatedAtMillis)
+    }
+
+    override suspend fun clearCharacter() {
+        recordFlow.value = null
     }
 }
 
@@ -48,7 +95,11 @@ class FakeActivityRepository(
 ) : ActivityRepository {
     private var nextSessionId = (initialSessions.maxOfOrNull { it.id } ?: 0L) + 1L
     private var nextPointId = (initialPoints.maxOfOrNull { it.id } ?: 0L) + 1L
-    private val sessionsFlow = MutableStateFlow(initialSessions)
+    private val sessionsFlow = MutableStateFlow(
+        initialSessions.mapIndexed { idx, s ->
+            if (s.clientId.isBlank()) s.copy(clientId = "session-client-${s.id.takeIf { it > 0 } ?: (idx + 1)}") else s
+        },
+    )
     private val pointsFlow = MutableStateFlow(initialPoints)
 
     override fun observeActiveSession(): Flow<ActivitySession?> =
@@ -78,7 +129,8 @@ class FakeActivityRepository(
 
     override suspend fun createSession(session: ActivitySession): Long {
         val assignedId = if (session.id > 0L) session.id else nextSessionId++
-        val created = session.copy(id = assignedId)
+        val assignedClientId = session.clientId.ifBlank { UUID.randomUUID().toString() }
+        val created = session.copy(id = assignedId, clientId = assignedClientId)
         sessionsFlow.value = sessionsFlow.value + created
         return assignedId
     }
@@ -99,11 +151,135 @@ class FakeActivityRepository(
 
     override suspend fun getLastTrackPoint(sessionId: Long): TrackPoint? =
         pointsFlow.value.filter { it.sessionId == sessionId }.maxByOrNull { it.timestampMillis }
+
+    override suspend fun getSessionByClientId(clientId: String): ActivitySession? =
+        sessionsFlow.value.firstOrNull { it.clientId == clientId }
+
+    override suspend fun getPendingCompletedSessions(): List<ActivitySession> =
+        sessionsFlow.value
+            .filter {
+                it.status == ActivityStatus.COMPLETED &&
+                    (it.syncStatus == SyncStatus.PENDING || it.syncStatus == SyncStatus.FAILED || it.syncStatus == SyncStatus.SYNCING)
+            }
+            .sortedBy { it.startedAtMillis }
+
+    override suspend fun bindUnassignedSessionsToUser(userId: String, nowMillis: Long) {
+        sessionsFlow.value = sessionsFlow.value.map { s ->
+            if (s.userId.isNullOrBlank()) s.copy(userId = userId, updatedAtMillis = nowMillis) else s
+        }
+    }
+
+    override suspend fun upsertSyncedSessionWithPoints(session: ActivitySession, points: List<TrackPoint>) {
+        val existing = getSessionByClientId(session.clientId)
+        if (existing != null && existing.status.isOpen) return
+        val sessionId = if (existing == null) {
+            createSession(session.copy(id = 0L, syncStatus = SyncStatus.SYNCED))
+        } else {
+            updateSession(session.copy(id = existing.id, syncStatus = SyncStatus.SYNCED))
+            existing.id
+        }
+        if (points.isNotEmpty()) {
+            pointsFlow.value = pointsFlow.value.filterNot { it.sessionId == sessionId } +
+                points.map { it.copy(id = nextPointId++, sessionId = sessionId) }
+        }
+    }
+
+    override suspend fun clearAllSessions() {
+        sessionsFlow.value = emptyList()
+        pointsFlow.value = emptyList()
+    }
+}
+
+class FakeAuthRepository(
+    initialSession: AuthSession? = null,
+    override val isConfigured: Boolean = true,
+) : AuthRepository {
+    private val _currentSession = MutableStateFlow(initialSession)
+    override val currentSession: StateFlow<AuthSession?> = _currentSession.asStateFlow()
+
+    var signInResult: AuthResult = AuthResult.InvalidCredentials
+    var signUpResult: AuthResult = AuthResult.InvalidCredentials
+    var refreshedAccessToken: String? = "refreshed-token"
+    var refreshCallCount = 0
+    var signOutCount = 0
+
+    override suspend fun signIn(email: String, password: String): AuthResult {
+        if (signInResult is AuthResult.Authenticated) {
+            _currentSession.value = (signInResult as AuthResult.Authenticated).session
+        }
+        return signInResult
+    }
+
+    override suspend fun signUp(email: String, password: String): AuthResult {
+        if (signUpResult is AuthResult.Authenticated) {
+            _currentSession.value = (signUpResult as AuthResult.Authenticated).session
+        }
+        return signUpResult
+    }
+
+    override suspend fun getValidAccessToken(forceRefresh: Boolean): String? {
+        if (forceRefresh) {
+            refreshCallCount++
+            val token = refreshedAccessToken ?: return null
+            _currentSession.value = _currentSession.value?.copy(accessToken = token)
+            return token
+        }
+        return _currentSession.value?.accessToken
+    }
+
+    override suspend fun signOut() {
+        signOutCount++
+        _currentSession.value = null
+    }
+}
+
+class FakeRemoteSyncDataSource : RemoteSyncDataSource {
+    var remoteCharacter: RemoteCharacterDto? = null
+    val remoteActivitiesByClientId = linkedMapOf<String, RemoteActivityBundle>()
+    var pushHandler: (suspend (String, ActivitySession, List<TrackPoint>) -> String)? = null
+    var fetchActivitiesHandler: (suspend (String) -> List<RemoteActivityBundle>)? = null
+    var upsertCharacterCount = 0
+    val pushedClientIds = mutableListOf<String>()
+
+    override suspend fun upsertCharacter(accessToken: String, record: LocalCharacterRecord): RemoteCharacterDto {
+        upsertCharacterCount++
+        val dto = RemoteCharacterDto(
+            clientId = record.clientId,
+            userId = record.userId.orEmpty(),
+            name = record.character.name,
+            raceKey = record.character.race.storageKey,
+            updatedAtMillis = record.updatedAtMillis,
+        )
+        remoteCharacter = dto
+        return dto
+    }
+
+    override suspend fun fetchCharacter(accessToken: String): RemoteCharacterDto? = remoteCharacter
+
+    override suspend fun pushActivityWithPoints(
+        accessToken: String,
+        session: ActivitySession,
+        points: List<TrackPoint>,
+    ): String {
+        pushedClientIds.add(session.clientId)
+        pushHandler?.let { return it(accessToken, session, points) }
+        remoteActivitiesByClientId[session.clientId] = RemoteActivityBundle(
+            session = session.copy(syncStatus = SyncStatus.SYNCED),
+            points = points,
+        )
+        return "remote-${session.clientId}"
+    }
+
+    override suspend fun fetchActivitiesWithPoints(accessToken: String): List<RemoteActivityBundle> {
+        fetchActivitiesHandler?.let { return it(accessToken) }
+        return remoteActivitiesByClientId.values.toList()
+    }
 }
 
 class FakeActivityWorkScheduler : ActivityWorkScheduler {
     val consolidatedSessionIds = mutableListOf<Long>()
     var interruptedRecoveryScheduledCount = 0
+    val syncForceFlags = mutableListOf<Boolean>()
 
     override fun scheduleSessionConsolidation(sessionId: Long) {
         consolidatedSessionIds.add(sessionId)
@@ -111,6 +287,10 @@ class FakeActivityWorkScheduler : ActivityWorkScheduler {
 
     override fun scheduleInterruptedRecovery() {
         interruptedRecoveryScheduledCount++
+    }
+
+    override fun scheduleSync(forceRetryFailed: Boolean) {
+        syncForceFlags.add(forceRetryFailed)
     }
 }
 

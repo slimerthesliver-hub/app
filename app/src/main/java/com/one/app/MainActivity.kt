@@ -19,6 +19,9 @@ class MainActivity : ComponentActivity() {
                     activityRepository = container.activityRepository,
                     trackingCoordinator = container.activityTrackingCoordinator,
                     trackingServiceLauncher = container.trackingServiceLauncher,
+                    authRepository = container.authRepository,
+                    syncOrchestrator = container.syncOrchestrator,
+                    workScheduler = container.activityWorkScheduler,
                 )
             }
         }

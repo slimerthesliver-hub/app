@@ -9,6 +9,10 @@ sealed interface HomeUiState {
         val character: Character,
         val activeSession: ActivitySession? = null,
         val completedSessions: List<ActivitySession> = emptyList(),
+        val signedInEmail: String? = null,
+        val isSyncing: Boolean = false,
+        val pendingSyncCount: Int = 0,
+        val syncErrorMessage: String? = null,
     ) : HomeUiState
 
     data object Empty : HomeUiState

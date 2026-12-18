@@ -7,6 +7,12 @@ import androidx.sqlite.db.SupportSQLiteDatabase
  * Migrações explícitas de schema do Room preservando dados de versões anteriores.
  */
 object DatabaseMigrations {
+    private const val SQLITE_UUID_V4_EXPR =
+        "lower(hex(randomblob(4)) || '-' || hex(randomblob(2)) || '-4' || " +
+            "substr(hex(randomblob(2)), 2) || '-' || " +
+            "substr('89ab', abs(random()) % 4 + 1, 1) || substr(hex(randomblob(2)), 2) || '-' || " +
+            "hex(randomblob(6)))"
+
     val MIGRATION_1_2: Migration = object : Migration(1, 2) {
         override fun migrate(db: SupportSQLiteDatabase) {
             db.execSQL(
@@ -54,6 +60,45 @@ object DatabaseMigrations {
             db.execSQL("ALTER TABLE `activity_sessions` ADD COLUMN `maxSpeedMps` REAL")
             db.execSQL("ALTER TABLE `activity_sessions` ADD COLUMN `averagePaceSecondsPerKm` REAL")
             db.execSQL("ALTER TABLE `activity_sessions` ADD COLUMN `validPointCount` INTEGER NOT NULL DEFAULT 0")
+        }
+    }
+
+    val MIGRATION_3_4: Migration = object : Migration(3, 4) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE `characters` ADD COLUMN `clientId` TEXT NOT NULL DEFAULT ''")
+            db.execSQL("ALTER TABLE `characters` ADD COLUMN `userId` TEXT")
+            db.execSQL("ALTER TABLE `characters` ADD COLUMN `syncStatusKey` TEXT NOT NULL DEFAULT 'pending'")
+            db.execSQL("ALTER TABLE `characters` ADD COLUMN `updatedAtMillis` INTEGER NOT NULL DEFAULT 0")
+            db.execSQL(
+                """
+                UPDATE `characters`
+                SET `clientId` = $SQLITE_UUID_V4_EXPR,
+                    `updatedAtMillis` = `createdAtEpochMillis`
+                WHERE `clientId` = ''
+                """.trimIndent(),
+            )
+
+            db.execSQL("ALTER TABLE `activity_sessions` ADD COLUMN `clientId` TEXT NOT NULL DEFAULT ''")
+            db.execSQL("ALTER TABLE `activity_sessions` ADD COLUMN `userId` TEXT")
+            db.execSQL("ALTER TABLE `activity_sessions` ADD COLUMN `syncStatusKey` TEXT NOT NULL DEFAULT 'pending'")
+            db.execSQL("ALTER TABLE `activity_sessions` ADD COLUMN `retryCount` INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE `activity_sessions` ADD COLUMN `lastSyncAttemptMillis` INTEGER")
+            db.execSQL("ALTER TABLE `activity_sessions` ADD COLUMN `lastSyncError` TEXT")
+            db.execSQL("ALTER TABLE `activity_sessions` ADD COLUMN `updatedAtMillis` INTEGER NOT NULL DEFAULT 0")
+            db.execSQL(
+                """
+                UPDATE `activity_sessions`
+                SET `clientId` = $SQLITE_UUID_V4_EXPR,
+                    `updatedAtMillis` = COALESCE(`endedAtMillis`, `startedAtMillis`)
+                WHERE `clientId` = ''
+                """.trimIndent(),
+            )
+            db.execSQL(
+                """
+                CREATE UNIQUE INDEX IF NOT EXISTS `index_activity_sessions_clientId`
+                ON `activity_sessions` (`clientId`)
+                """.trimIndent(),
+            )
         }
     }
 }

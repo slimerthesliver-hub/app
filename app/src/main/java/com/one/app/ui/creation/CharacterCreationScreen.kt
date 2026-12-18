@@ -64,6 +64,7 @@ object CharacterCreationTestTags {
 fun CharacterCreationRoute(
     characterRepository: CharacterRepository,
     onCharacterCreated: () -> Unit,
+    onOpenAuth: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     viewModel: CharacterCreationViewModel = viewModel(
         factory = CharacterCreationViewModel.factory(characterRepository),
@@ -84,6 +85,7 @@ fun CharacterCreationRoute(
         onNameChange = viewModel::onNameChange,
         onRaceSelected = viewModel::onRaceSelected,
         onConfirmClick = viewModel::onConfirmClick,
+        onOpenAuth = onOpenAuth,
         modifier = modifier,
     )
 }
@@ -95,6 +97,7 @@ fun CharacterCreationScreen(
     onNameChange: (String) -> Unit,
     onRaceSelected: (Race) -> Unit,
     onConfirmClick: () -> Unit,
+    onOpenAuth: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     Scaffold(
@@ -166,6 +169,14 @@ fun CharacterCreationScreen(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                if (onOpenAuth != null) {
+                    androidx.compose.material3.TextButton(
+                        onClick = onOpenAuth,
+                        modifier = Modifier.padding(top = 4.dp),
+                    ) {
+                        Text(text = stringResource(R.string.creation_already_have_account))
+                    }
+                }
             }
 
             item {

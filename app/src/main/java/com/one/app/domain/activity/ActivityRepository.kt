@@ -17,4 +17,10 @@ interface ActivityRepository {
     suspend fun addTrackPoint(point: TrackPoint)
     suspend fun getTrackPoints(sessionId: Long): List<TrackPoint>
     suspend fun getLastTrackPoint(sessionId: Long): TrackPoint?
+
+    suspend fun getSessionByClientId(clientId: String): ActivitySession? = null
+    suspend fun getPendingCompletedSessions(): List<ActivitySession> = emptyList()
+    suspend fun bindUnassignedSessionsToUser(userId: String, nowMillis: Long) = Unit
+    suspend fun upsertSyncedSessionWithPoints(session: ActivitySession, points: List<TrackPoint>) = Unit
+    suspend fun clearAllSessions() = Unit
 }

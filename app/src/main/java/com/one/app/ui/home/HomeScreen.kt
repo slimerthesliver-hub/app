@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -19,9 +20,13 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -38,6 +43,10 @@ import com.one.app.domain.Race
 import com.one.app.domain.activity.ActivityRepository
 import com.one.app.domain.activity.ActivityStatus
 import com.one.app.domain.activity.ActivityType
+import com.one.app.domain.auth.AuthRepository
+import com.one.app.domain.sync.SyncStatus
+import com.one.app.sync.SyncOrchestrator
+import com.one.app.tracking.ActivityWorkScheduler
 import com.one.app.ui.activity.ActivityFormatters
 import com.one.app.ui.theme.OneTheme
 
@@ -47,6 +56,8 @@ object HomeTestTags {
     const val START_RUNNING_BUTTON = "home_start_running_button"
     const val START_CYCLING_BUTTON = "home_start_cycling_button"
     const val RESUME_ACTIVE_BUTTON = "home_resume_active_button"
+    const val ACCOUNT_SIGN_IN_BUTTON = "home_account_sign_in_button"
+    const val SYNC_NOW_BUTTON = "home_sync_now_button"
 
     fun completedSessionCard(sessionId: Long): String = "home_completed_session_$sessionId"
 }
@@ -58,11 +69,19 @@ fun HomeRoute(
     onStartActivity: (ActivityType) -> Unit,
     onOpenActiveSession: () -> Unit,
     onOpenSessionSummary: (Long) -> Unit,
+    onOpenAuth: () -> Unit = {},
+    onSignedOut: () -> Unit = {},
+    authRepository: AuthRepository? = null,
+    syncOrchestrator: SyncOrchestrator? = null,
+    workScheduler: ActivityWorkScheduler? = null,
     modifier: Modifier = Modifier,
     viewModel: HomeViewModel = viewModel(
         factory = HomeViewModel.factory(
             characterRepository = characterRepository,
             activityRepository = activityRepository,
+            authRepository = authRepository,
+            syncOrchestrator = syncOrchestrator,
+            workScheduler = workScheduler,
         ),
     ),
 ) {
@@ -72,6 +91,9 @@ fun HomeRoute(
         onStartActivity = onStartActivity,
         onOpenActiveSession = onOpenActiveSession,
         onOpenSessionSummary = onOpenSessionSummary,
+        onOpenAuth = onOpenAuth,
+        onSyncNowClick = viewModel::onSyncNowClick,
+        onConfirmSignOut = { viewModel.onSignOutConfirmed(onSignedOut) },
         modifier = modifier,
     )
 }
@@ -83,8 +105,36 @@ fun HomeScreen(
     onStartActivity: (ActivityType) -> Unit = {},
     onOpenActiveSession: () -> Unit = {},
     onOpenSessionSummary: (Long) -> Unit = {},
+    onOpenAuth: () -> Unit = {},
+    onSyncNowClick: () -> Unit = {},
+    onConfirmSignOut: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
+    var showSignOutDialog by rememberSaveable { mutableStateOf(false) }
+
+    if (showSignOutDialog) {
+        AlertDialog(
+            onDismissRequest = { showSignOutDialog = false },
+            title = { Text(text = stringResource(R.string.home_sign_out_dialog_title)) },
+            text = { Text(text = stringResource(R.string.home_sign_out_dialog_body)) },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showSignOutDialog = false
+                        onConfirmSignOut()
+                    },
+                ) {
+                    Text(text = stringResource(R.string.home_sign_out_dialog_confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showSignOutDialog = false }) {
+                    Text(text = stringResource(R.string.activity_finish_dialog_cancel))
+                }
+            },
+        )
+    }
+
     Scaffold(
         modifier = modifier.fillMaxSize(),
         topBar = {
@@ -245,6 +295,16 @@ fun HomeScreen(
                         }
                     }
 
+                    AccountSyncCard(
+                        signedInEmail = uiState.signedInEmail,
+                        isSyncing = uiState.isSyncing,
+                        pendingSyncCount = uiState.pendingSyncCount,
+                        syncErrorMessage = uiState.syncErrorMessage,
+                        onOpenAuth = onOpenAuth,
+                        onSyncNowClick = onSyncNowClick,
+                        onSignOutClick = { showSignOutDialog = true },
+                    )
+
                     if (uiState.completedSessions.isNotEmpty()) {
                         Column(
                             modifier = Modifier.fillMaxWidth(),
@@ -256,6 +316,21 @@ fun HomeScreen(
                                 fontWeight = FontWeight.SemiBold,
                             )
                             uiState.completedSessions.forEach { session ->
+                                val syncLabel = when {
+                                    uiState.signedInEmail == null && session.syncStatus != SyncStatus.SYNCED ->
+                                        stringResource(R.string.sync_status_local_only)
+
+                                    session.syncStatus == SyncStatus.SYNCED ->
+                                        stringResource(R.string.sync_status_synced)
+
+                                    session.syncStatus == SyncStatus.SYNCING ->
+                                        stringResource(R.string.sync_status_syncing)
+
+                                    session.syncStatus == SyncStatus.FAILED ->
+                                        stringResource(R.string.sync_status_failed)
+
+                                    else -> stringResource(R.string.sync_status_pending)
+                                }
                                 OutlinedCard(
                                     onClick = { onOpenSessionSummary(session.id) },
                                     modifier = Modifier
@@ -280,11 +355,25 @@ fun HomeScreen(
                                                 style = MaterialTheme.typography.bodyMedium,
                                             )
                                         }
-                                        Text(
-                                            text = stringResource(R.string.home_recent_activity_tap_hint),
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                        ) {
+                                            Text(
+                                                text = stringResource(R.string.home_recent_activity_tap_hint),
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                            Text(
+                                                text = syncLabel,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = if (session.syncStatus == SyncStatus.FAILED) {
+                                                    MaterialTheme.colorScheme.error
+                                                } else {
+                                                    MaterialTheme.colorScheme.primary
+                                                },
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -307,6 +396,87 @@ fun HomeScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AccountSyncCard(
+    signedInEmail: String?,
+    isSyncing: Boolean,
+    pendingSyncCount: Int,
+    syncErrorMessage: String?,
+    onOpenAuth: () -> Unit,
+    onSyncNowClick: () -> Unit,
+    onSignOutClick: () -> Unit,
+) {
+    OutlinedCard(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.home_account_card_title),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+            if (signedInEmail == null) {
+                Text(
+                    text = stringResource(R.string.home_account_offline_body),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                OutlinedButton(
+                    onClick = onOpenAuth,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag(HomeTestTags.ACCOUNT_SIGN_IN_BUTTON),
+                ) {
+                    Text(text = stringResource(R.string.home_account_sign_in_button))
+                }
+            } else {
+                Text(
+                    text = stringResource(R.string.home_account_signed_in_as, signedInEmail),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Text(
+                    text = when {
+                        isSyncing -> stringResource(R.string.sync_status_syncing)
+                        pendingSyncCount > 0 -> stringResource(R.string.home_account_pending_count, pendingSyncCount)
+                        else -> stringResource(R.string.home_account_all_synced)
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                syncErrorMessage?.let { error ->
+                    Text(
+                        text = error,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Button(
+                        onClick = onSyncNowClick,
+                        enabled = !isSyncing,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag(HomeTestTags.SYNC_NOW_BUTTON),
+                    ) {
+                        Text(text = stringResource(R.string.sync_retry_button))
+                    }
+                    OutlinedButton(
+                        onClick = onSignOutClick,
+                        enabled = !isSyncing,
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text(text = stringResource(R.string.home_account_sign_out_button))
                     }
                 }
             }

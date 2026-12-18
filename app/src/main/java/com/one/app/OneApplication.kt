@@ -5,8 +5,8 @@ import com.one.app.di.AppContainer
 import com.one.app.di.DefaultAppContainer
 
 /**
- * Ponto de inicialização da aplicação mantendo o container de dependências
- * e agendando a recuperação de eventuais sessões interrompidas.
+ * Ponto de inicialização da aplicação mantendo o container de dependências,
+ * recuperando eventuais sessões interrompidas e agendando sincronização quando autenticado.
  */
 class OneApplication : Application() {
     val appContainer: AppContainer by lazy {
@@ -16,5 +16,8 @@ class OneApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         appContainer.activityWorkScheduler.scheduleInterruptedRecovery()
+        if (appContainer.authRepository.currentSession.value != null) {
+            appContainer.activityWorkScheduler.scheduleSync(forceRetryFailed = false)
+        }
     }
 }

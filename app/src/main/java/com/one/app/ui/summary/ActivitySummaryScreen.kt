@@ -34,6 +34,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.one.app.R
 import com.one.app.domain.activity.ActivityRepository
 import com.one.app.domain.activity.ActivityType
+import com.one.app.domain.sync.SyncStatus
 import com.one.app.ui.activity.ActivityFormatters
 
 object ActivitySummaryTestTags {
@@ -42,6 +43,7 @@ object ActivitySummaryTestTags {
     const val AVG_SPEED = "summary_avg_speed"
     const val MAX_SPEED = "summary_max_speed"
     const val PACE = "summary_pace"
+    const val SYNC_STATUS = "summary_sync_status"
     const val MAP_ONLINE_VIEW = "summary_map_online"
     const val MAP_OFFLINE_CANVAS = "summary_map_offline_canvas"
     const val MAP_OFFLINE_BADGE = "summary_map_offline_badge"
@@ -55,6 +57,7 @@ fun ActivitySummaryRoute(
     sessionId: Long,
     activityRepository: ActivityRepository,
     onReturnHome: () -> Unit,
+    onRetrySyncClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     isOnlineOverride: Boolean? = null,
     viewModel: ActivitySummaryViewModel = viewModel(
@@ -72,6 +75,7 @@ fun ActivitySummaryRoute(
         uiState = uiState,
         isOnline = isOnline,
         onReturnHomeClick = onReturnHome,
+        onRetrySyncClick = onRetrySyncClick,
         modifier = modifier,
     )
 }
@@ -82,6 +86,7 @@ fun ActivitySummaryScreen(
     uiState: ActivitySummaryUiState,
     isOnline: Boolean,
     onReturnHomeClick: () -> Unit,
+    onRetrySyncClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     Scaffold(
@@ -157,11 +162,23 @@ fun ActivitySummaryScreen(
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer,
                             )
+                            val syncBadgeText = when (session.syncStatus) {
+                                SyncStatus.SYNCED -> stringResource(R.string.sync_status_synced)
+                                SyncStatus.SYNCING -> stringResource(R.string.sync_status_syncing)
+                                SyncStatus.FAILED -> stringResource(R.string.sync_status_failed)
+                                SyncStatus.PENDING -> stringResource(R.string.sync_status_pending)
+                            }
                             Text(
-                                text = stringResource(R.string.activity_summary_saved_badge),
+                                text = syncBadgeText,
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.testTag(ActivitySummaryTestTags.SYNC_STATUS),
                             )
+                            if (session.syncStatus == SyncStatus.FAILED && onRetrySyncClick != null) {
+                                androidx.compose.material3.TextButton(onClick = onRetrySyncClick) {
+                                    Text(text = stringResource(R.string.sync_retry_button))
+                                }
+                            }
                         }
                     }
 

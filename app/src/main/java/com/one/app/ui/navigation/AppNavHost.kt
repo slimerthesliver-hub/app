@@ -18,15 +18,19 @@ import androidx.navigation.navArgument
 import com.one.app.domain.CharacterRepository
 import com.one.app.domain.activity.ActivityRepository
 import com.one.app.domain.activity.ActivityType
+import com.one.app.domain.auth.AuthRepository
+import com.one.app.sync.SyncOrchestrator
 import com.one.app.tracking.ActivityTrackingCoordinator
+import com.one.app.tracking.ActivityWorkScheduler
 import com.one.app.tracking.TrackingServiceLauncher
 import com.one.app.ui.activity.ActivityRecordingRoute
+import com.one.app.ui.auth.AuthRoute
 import com.one.app.ui.creation.CharacterCreationRoute
 import com.one.app.ui.home.HomeRoute
 import com.one.app.ui.summary.ActivitySummaryRoute
 
 /**
- * Grafo de navegação principal conectando criação de personagem, Home, gravação e resumo/mapa.
+ * Grafo de navegação principal conectando criação de personagem, conta/sync, Home, gravação e resumo/mapa.
  */
 @Composable
 fun AppNavHost(
@@ -35,6 +39,9 @@ fun AppNavHost(
     trackingCoordinator: ActivityTrackingCoordinator,
     trackingServiceLauncher: TrackingServiceLauncher,
     modifier: Modifier = Modifier,
+    authRepository: AuthRepository? = null,
+    syncOrchestrator: SyncOrchestrator? = null,
+    workScheduler: ActivityWorkScheduler? = null,
     navController: NavHostController = rememberNavController(),
     isOnlineOverride: Boolean? = null,
     startupViewModel: AppStartupViewModel = viewModel(
@@ -65,7 +72,15 @@ fun AppNavHost(
                 composable(AppDestinations.CHARACTER_CREATION) {
                     CharacterCreationRoute(
                         characterRepository = characterRepository,
+                        onOpenAuth = if (authRepository != null && syncOrchestrator != null && workScheduler != null) {
+                            { navController.navigate(AppDestinations.AUTH) { launchSingleTop = true } }
+                        } else {
+                            null
+                        },
                         onCharacterCreated = {
+                            if (authRepository?.currentSession?.value != null) {
+                                workScheduler?.scheduleSync(forceRetryFailed = false)
+                            }
                             navController.navigate(AppDestinations.HOME) {
                                 popUpTo(AppDestinations.CHARACTER_CREATION) {
                                     inclusive = true
@@ -76,10 +91,41 @@ fun AppNavHost(
                     )
                 }
 
+                composable(AppDestinations.AUTH) {
+                    if (authRepository != null && syncOrchestrator != null && workScheduler != null) {
+                        AuthRoute(
+                            authRepository = authRepository,
+                            characterRepository = characterRepository,
+                            syncOrchestrator = syncOrchestrator,
+                            workScheduler = workScheduler,
+                            onNavigateHome = {
+                                navController.navigate(AppDestinations.HOME) {
+                                    popUpTo(navController.graph.startDestinationId) {
+                                        inclusive = true
+                                    }
+                                    launchSingleTop = true
+                                }
+                            },
+                            onNavigateCharacterCreation = {
+                                navController.navigate(AppDestinations.CHARACTER_CREATION) {
+                                    popUpTo(navController.graph.startDestinationId) {
+                                        inclusive = true
+                                    }
+                                    launchSingleTop = true
+                                }
+                            },
+                            onBack = { navController.popBackStack() },
+                        )
+                    }
+                }
+
                 composable(AppDestinations.HOME) {
                     HomeRoute(
                         characterRepository = characterRepository,
                         activityRepository = activityRepository,
+                        authRepository = authRepository,
+                        syncOrchestrator = syncOrchestrator,
+                        workScheduler = workScheduler,
                         onStartActivity = { activityType ->
                             navController.navigate(AppDestinations.activityRecordingRoute(activityType)) {
                                 launchSingleTop = true
@@ -92,6 +138,19 @@ fun AppNavHost(
                         },
                         onOpenSessionSummary = { sessionId ->
                             navController.navigate(AppDestinations.activitySummaryRoute(sessionId)) {
+                                launchSingleTop = true
+                            }
+                        },
+                        onOpenAuth = {
+                            navController.navigate(AppDestinations.AUTH) {
+                                launchSingleTop = true
+                            }
+                        },
+                        onSignedOut = {
+                            navController.navigate(AppDestinations.CHARACTER_CREATION) {
+                                popUpTo(navController.graph.startDestinationId) {
+                                    inclusive = true
+                                }
                                 launchSingleTop = true
                             }
                         },
@@ -149,6 +208,9 @@ fun AppNavHost(
                         sessionId = sessionId,
                         activityRepository = activityRepository,
                         isOnlineOverride = isOnlineOverride,
+                        onRetrySyncClick = workScheduler?.let { scheduler ->
+                            { scheduler.scheduleSync(forceRetryFailed = true) }
+                        },
                         onReturnHome = {
                             navController.navigate(AppDestinations.HOME) {
                                 popUpTo(navController.graph.startDestinationId) {

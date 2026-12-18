@@ -7,7 +7,7 @@ import androidx.room.Query
 import kotlinx.coroutines.flow.Flow
 
 /**
- * Operações de leitura e escrita do personagem único no Room.
+ * Operações de leitura, escrita e sincronização do personagem único no Room.
  */
 @Dao
 interface CharacterDao {
@@ -19,4 +19,25 @@ interface CharacterDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(character: CharacterEntity)
+
+    @Query(
+        """
+        UPDATE characters
+        SET userId = :userId, syncStatusKey = 'pending', updatedAtMillis = :updatedAtMillis
+        WHERE id = ${CharacterEntity.SINGLE_CHARACTER_ID} AND (userId IS NULL OR userId = '')
+        """,
+    )
+    suspend fun bindUnassignedToUser(userId: String, updatedAtMillis: Long)
+
+    @Query(
+        """
+        UPDATE characters
+        SET syncStatusKey = :syncStatusKey, updatedAtMillis = :updatedAtMillis
+        WHERE id = ${CharacterEntity.SINGLE_CHARACTER_ID}
+        """,
+    )
+    suspend fun updateSyncStatus(syncStatusKey: String, updatedAtMillis: Long)
+
+    @Query("DELETE FROM characters")
+    suspend fun deleteAll()
 }

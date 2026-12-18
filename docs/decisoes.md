@@ -98,3 +98,27 @@
 - [x] Build (`assembleDebug`), `lintDebug` (`0` erros), `40/40` testes unitários e `14/14` testes instrumentados (incluindo migrações Room `1 -> 3` e `2 -> 3` e fluxos offline) aprovados no emulador `Medium_Phone_API_37.0`.
 - [x] Mudanças versionadas no Git na branch `main`.
 - [ ] Validação prática em aparelho Android físico em modo avião/campo *(pendente junto ao teste de campo da Sprint 2).*
+
+---
+
+## 7. Decisões — Sprint 4 (Backend Supabase + PostGIS e Sincronização Offline-First)
+
+> **Objetivo da Sprint 4:** Implementar persistência remota no Supabase (PostgreSQL + PostGIS + RLS) e sincronização offline-first confiável entre Room v4 (`MIGRATION_3_4`) e backend via `WorkManager`, sem cálculos de XP e sem expor credenciais secretas.
+
+| # | Decisão | Definição adotada | Status |
+|---|---|---|---|
+| 1 | **Projeto Supabase** | Criado projeto **`one-app`** (`hbuyrgakzaajgjdhunmc`, região `sa-east-1`) na organização `slimerthesliver-hub's Org`, com `SUPABASE_URL` e chave pública `sb_publishable_...` carregados via `local.properties` (ignorado pelo Git) no `BuildConfig`. | **Fechado** (aprovado pelo usuário) |
+| 2 | **Autenticação** | **E-mail e senha** via Supabase Auth (`/auth/v1`), com tokens criptografados localmente via **Android Keystore (AES-256-GCM)** e `android:allowBackup="false"` em `AndroidManifest.xml`. | **Fechado** (aprovado pelo usuário) |
+| 3 | **Armazenamento do percurso (PostGIS)** | Geometria `route_geom` (`extensions.geography(MultiLineString, 4326)`) em `public.activities` **+** tabela detalhada `public.activity_track_points` (`location` `geography(Point, 4326)` gerada, `segment_index`, `point_index`, `recorded_at`, `accuracy_m`, `speed_mps`), gravados atomicamente via RPC `SECURITY INVOKER` (`sync_activity_with_points`). | **Fechado** (aprovado pelo usuário) |
+| 4 | **Vínculo de dados pré-login e logout** | No login, dados locais sem `userId` são vinculados à conta e enviados; em conflito de personagem, o **personagem remoto prevalece**. No logout, tokens e dados locais do Room (`characters`, `activity_sessions`, `track_points`) são limpos. | **Fechado** (aprovado pelo usuário) |
+| 5 | **Idempotência e fila offline-first** | Room evoluído para `version = 4` (`MIGRATION_3_4`) com `clientId` (UUID v4), `syncStatus`, `retryCount`, `lastSyncAttemptMillis`, `lastSyncError` e índice único em `clientId`, combinado com `UNIQUE (user_id, client_id)` / `UNIQUE (activity_id, point_index)` no PostgreSQL e `SyncWorker` com `NetworkType.CONNECTED` e backoff exponencial. | **Fechado** (implementado e validado) |
+| 6 | **Proteção de dados e zero XP** | RLS ativo em 100% das tabelas (`TO authenticated`, `(select auth.uid()) = user_id`), `anon` revogado, zero `service_role` no app, zero coordenadas/tokens em logs e nenhum cálculo de XP nesta sprint. | **Fechado** |
+
+### Checkpoint da Sprint 4
+
+- [x] Projeto Supabase `one-app` (`hbuyrgakzaajgjdhunmc`, `sa-east-1`) provisionado com migração PostGIS + RLS aplicada e versionada em `supabase/migrations/20261217000001_sprint4_backend_sync.sql`.
+- [x] `get_advisors(security)` com `0` alertas; isolamento RLS entre usuários e idempotência da RPC `sync_activity_with_points` validados no PostgreSQL.
+- [x] Room evoluído para v4 (`MIGRATION_3_4` + `4.json`), Auth e-mail/senha com Android Keystore AES-256-GCM, `allowBackup=false`, `SyncOrchestrator`, `SyncWorker` e telas de Conta/Sync implementados sem XP e sem credenciais no repositório.
+- [x] Build (`assembleDebug`), `lintDebug` (`0` erros), `52/52` testes unitários e `17/17` testes instrumentados aprovados no emulador `Medium_Phone_API_37.0`.
+- [x] Mudanças versionadas no Git na branch `main` (com `local.properties` mantido fora do repositório).
+- [ ] Validação prática de reconexão offline/online em aparelho físico *(pendente junto ao teste de campo das Sprints 2–3).*

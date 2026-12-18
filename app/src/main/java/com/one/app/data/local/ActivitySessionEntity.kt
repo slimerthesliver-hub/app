@@ -2,12 +2,19 @@ package com.one.app.data.local
 
 import androidx.room.ColumnInfo
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.PrimaryKey
+import com.one.app.domain.sync.SyncStatus
 
 /**
- * Entidade Room que representa uma sessão de corrida ou ciclismo e suas métricas consolidadas.
+ * Entidade Room que representa uma sessão de corrida ou ciclismo, métricas e estado de sincronização.
  */
-@Entity(tableName = "activity_sessions")
+@Entity(
+    tableName = "activity_sessions",
+    indices = [
+        Index(value = ["clientId"], unique = true),
+    ],
+)
 data class ActivitySessionEntity(
     @PrimaryKey(autoGenerate = true)
     val id: Long = 0L,
@@ -24,4 +31,15 @@ data class ActivitySessionEntity(
     val averagePaceSecondsPerKm: Double? = null,
     @ColumnInfo(defaultValue = "0")
     val validPointCount: Int = 0,
+    @ColumnInfo(defaultValue = "''")
+    val clientId: String = "",
+    val userId: String? = null,
+    @ColumnInfo(defaultValue = "'pending'")
+    val syncStatusKey: String = SyncStatus.PENDING.storageKey,
+    @ColumnInfo(defaultValue = "0")
+    val retryCount: Int = 0,
+    val lastSyncAttemptMillis: Long? = null,
+    val lastSyncError: String? = null,
+    @ColumnInfo(defaultValue = "0")
+    val updatedAtMillis: Long = 0L,
 )

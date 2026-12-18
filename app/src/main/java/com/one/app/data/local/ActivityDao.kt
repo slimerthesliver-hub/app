@@ -4,11 +4,12 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 
 /**
- * Operações de leitura e escrita de sessões de atividade e pontos GPS no Room.
+ * Operações de leitura, escrita e sincronização de sessões de atividade e pontos GPS no Room.
  */
 @Dao
 interface ActivityDao {
@@ -38,6 +39,9 @@ interface ActivityDao {
     @Query("SELECT * FROM activity_sessions WHERE id = :sessionId LIMIT 1")
     suspend fun getSession(sessionId: Long): ActivitySessionEntity?
 
+    @Query("SELECT * FROM activity_sessions WHERE clientId = :clientId LIMIT 1")
+    suspend fun getSessionByClientId(clientId: String): ActivitySessionEntity?
+
     @Query(
         """
         SELECT * FROM activity_sessions
@@ -47,14 +51,41 @@ interface ActivityDao {
     )
     fun observeCompletedSessions(): Flow<List<ActivitySessionEntity>>
 
+    @Query(
+        """
+        SELECT * FROM activity_sessions
+        WHERE statusKey = 'completed' AND syncStatusKey IN ('pending', 'failed', 'syncing')
+        ORDER BY startedAtMillis ASC
+        """,
+    )
+    suspend fun getPendingCompletedSessions(): List<ActivitySessionEntity>
+
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertSession(session: ActivitySessionEntity): Long
 
     @Update
     suspend fun updateSession(session: ActivitySessionEntity)
 
+    @Query(
+        """
+        UPDATE activity_sessions
+        SET userId = :userId, updatedAtMillis = :updatedAtMillis
+        WHERE userId IS NULL OR userId = ''
+        """,
+    )
+    suspend fun bindUnassignedSessionsToUser(userId: String, updatedAtMillis: Long)
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertTrackPoint(point: TrackPointEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertTrackPoints(points: List<TrackPointEntity>)
+
+    @Query("DELETE FROM track_points WHERE sessionId = :sessionId")
+    suspend fun deleteTrackPointsForSession(sessionId: Long)
+
+    @Query("DELETE FROM activity_sessions")
+    suspend fun deleteAllSessions()
 
     @Query(
         """
@@ -83,4 +114,26 @@ interface ActivityDao {
         """,
     )
     suspend fun getLastTrackPoint(sessionId: Long): TrackPointEntity?
+
+    @Transaction
+    suspend fun upsertSyncedSessionWithPoints(
+        session: ActivitySessionEntity,
+        points: List<TrackPointEntity>,
+    ) {
+        val existing = getSessionByClientId(session.clientId)
+        if (existing != null && existing.statusKey != "completed") {
+            return
+        }
+        val sessionId = if (existing == null) {
+            insertSession(session.copy(id = 0L))
+        } else {
+            val merged = session.copy(id = existing.id)
+            updateSession(merged)
+            existing.id
+        }
+        if (points.isNotEmpty()) {
+            deleteTrackPointsForSession(sessionId)
+            insertTrackPoints(points.map { it.copy(id = 0L, sessionId = sessionId) })
+        }
+    }
 }

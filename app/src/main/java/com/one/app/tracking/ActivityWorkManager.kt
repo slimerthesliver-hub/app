@@ -1,20 +1,27 @@
 package com.one.app.tracking
 
 import android.content.Context
+import androidx.work.BackoffPolicy
+import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.Data
 import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
+import androidx.work.WorkRequest
 import androidx.work.WorkerParameters
 import com.one.app.OneApplication
+import com.one.app.sync.SyncOutcome
+import java.util.concurrent.TimeUnit
 
 /**
- * Agenda tarefas assíncronas de consolidação pós-encerramento e recuperação de sessões.
+ * Agenda tarefas assíncronas de consolidação pós-encerramento, recuperação e sincronização remota.
  */
 interface ActivityWorkScheduler {
     fun scheduleSessionConsolidation(sessionId: Long)
     fun scheduleInterruptedRecovery()
+    fun scheduleSync(forceRetryFailed: Boolean = false) = Unit
 }
 
 class WorkManagerActivityScheduler(
@@ -47,6 +54,36 @@ class WorkManagerActivityScheduler(
             request,
         )
     }
+
+    override fun scheduleSync(forceRetryFailed: Boolean) {
+        val constraints = Constraints.Builder()
+            .setRequiredNetworkType(NetworkType.CONNECTED)
+            .build()
+
+        val request = OneTimeWorkRequestBuilder<SyncWorker>()
+            .setConstraints(constraints)
+            .setBackoffCriteria(
+                BackoffPolicy.EXPONENTIAL,
+                WorkRequest.MIN_BACKOFF_MILLIS,
+                TimeUnit.MILLISECONDS,
+            )
+            .setInputData(
+                Data.Builder()
+                    .putBoolean(SyncWorker.KEY_FORCE_RETRY_FAILED, forceRetryFailed)
+                    .build(),
+            )
+            .build()
+
+        workManager.enqueueUniqueWork(
+            SYNC_UNIQUE_WORK_NAME,
+            if (forceRetryFailed) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP,
+            request,
+        )
+    }
+
+    companion object {
+        const val SYNC_UNIQUE_WORK_NAME = "sync_pending_data"
+    }
 }
 
 class ActivityFinalizationWorker(
@@ -62,6 +99,7 @@ class ActivityFinalizationWorker(
         val consolidator = ActivitySessionConsolidator(app.appContainer.activityRepository)
         return runCatching {
             consolidator.consolidateCompletedSession(sessionId)
+            app.appContainer.activityWorkScheduler.scheduleSync(forceRetryFailed = false)
         }.fold(
             onSuccess = { Result.success() },
             onFailure = { Result.retry() },
@@ -90,5 +128,28 @@ class RecoverInterruptedActivityWorker(
             onSuccess = { Result.success() },
             onFailure = { Result.retry() },
         )
+    }
+}
+
+class SyncWorker(
+    appContext: Context,
+    workerParams: WorkerParameters,
+) : CoroutineWorker(appContext, workerParams) {
+
+    override suspend fun doWork(): Result {
+        val app = applicationContext as? OneApplication ?: return Result.failure()
+        val forceRetryFailed = inputData.getBoolean(KEY_FORCE_RETRY_FAILED, false)
+        return when (app.appContainer.syncOrchestrator.syncAll(forceRetryFailed = forceRetryFailed)) {
+            is SyncOutcome.Success,
+            is SyncOutcome.PartialPermanentFailure,
+            SyncOutcome.NotAuthenticated,
+            SyncOutcome.AuthExpired -> Result.success()
+
+            is SyncOutcome.RetryNeeded -> Result.retry()
+        }
+    }
+
+    companion object {
+        const val KEY_FORCE_RETRY_FAILED = "force_retry_failed"
     }
 }
