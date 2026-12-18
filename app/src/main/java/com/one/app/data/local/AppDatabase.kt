@@ -13,13 +13,17 @@ import androidx.room.RoomDatabase
         CharacterEntity::class,
         ActivitySessionEntity::class,
         TrackPointEntity::class,
+        CharacterProgressionEntity::class,
+        UserQuestEntity::class,
+        UserAchievementEntity::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun characterDao(): CharacterDao
     abstract fun activityDao(): ActivityDao
+    abstract fun progressionDao(): ProgressionDao
 
     companion object {
         private const val DATABASE_NAME = "one_app.db"
@@ -34,6 +38,7 @@ abstract class AppDatabase : RoomDatabase() {
                     DatabaseMigrations.MIGRATION_1_2,
                     DatabaseMigrations.MIGRATION_2_3,
                     DatabaseMigrations.MIGRATION_3_4,
+                    DatabaseMigrations.MIGRATION_4_5,
                 )
                 .build()
     }

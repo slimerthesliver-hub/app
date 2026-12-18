@@ -9,6 +9,7 @@ object AppDestinations {
     const val CHARACTER_CREATION = "character_creation"
     const val HOME = "home"
     const val AUTH = "auth"
+    const val PROGRESSION = "progression"
     const val ARG_ACTIVITY_TYPE = "type"
     const val ACTIVITY_RECORDING_PATTERN = "activity_recording?$ARG_ACTIVITY_TYPE={$ARG_ACTIVITY_TYPE}"
     const val ARG_SESSION_ID = "sessionId"

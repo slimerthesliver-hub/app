@@ -2,6 +2,7 @@ package com.one.app.ui.home
 
 import com.one.app.domain.Character
 import com.one.app.domain.activity.ActivitySession
+import com.one.app.domain.progression.CharacterProgression
 
 sealed interface HomeUiState {
     data object Loading : HomeUiState
@@ -13,6 +14,11 @@ sealed interface HomeUiState {
         val isSyncing: Boolean = false,
         val pendingSyncCount: Int = 0,
         val syncErrorMessage: String? = null,
+        val progression: CharacterProgression = CharacterProgression(),
+        val completedQuestsCount: Int = 0,
+        val totalQuestsCount: Int = 0,
+        val unlockedAchievementsCount: Int = 0,
+        val totalAchievementsCount: Int = 0,
     ) : HomeUiState
 
     data object Empty : HomeUiState

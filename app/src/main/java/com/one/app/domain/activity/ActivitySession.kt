@@ -1,10 +1,11 @@
 package com.one.app.domain.activity
 
+import com.one.app.domain.progression.ActivityXpStatus
 import com.one.app.domain.sync.SyncStatus
 
 /**
- * Representa uma sessão de corrida ou ciclismo gravada por GPS com suas métricas consolidadas
- * e metadados de sincronização offline-first.
+ * Representa uma sessão de corrida ou ciclismo gravada por GPS com métricas,
+ * estado de sincronização e resultado de XP validado pelo backend.
  */
 data class ActivitySession(
     val id: Long = 0L,
@@ -27,4 +28,8 @@ data class ActivitySession(
     val lastSyncAttemptMillis: Long? = null,
     val lastSyncError: String? = null,
     val updatedAtMillis: Long = 0L,
+    val xpAwarded: Int? = null,
+    val bonusXpAwarded: Int = 0,
+    val xpStatus: ActivityXpStatus = ActivityXpStatus.PENDING_VALIDATION,
+    val leveledUp: Boolean = false,
 )

@@ -22,6 +22,7 @@ class MainActivity : ComponentActivity() {
                     authRepository = container.authRepository,
                     syncOrchestrator = container.syncOrchestrator,
                     workScheduler = container.activityWorkScheduler,
+                    progressionRepository = container.progressionRepository,
                 )
             }
         }

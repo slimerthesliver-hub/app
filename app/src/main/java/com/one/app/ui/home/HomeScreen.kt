@@ -15,6 +15,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedCard
@@ -44,6 +45,8 @@ import com.one.app.domain.activity.ActivityRepository
 import com.one.app.domain.activity.ActivityStatus
 import com.one.app.domain.activity.ActivityType
 import com.one.app.domain.auth.AuthRepository
+import com.one.app.domain.progression.LevelProgressCalculator
+import com.one.app.domain.progression.ProgressionRepository
 import com.one.app.domain.sync.SyncStatus
 import com.one.app.sync.SyncOrchestrator
 import com.one.app.tracking.ActivityWorkScheduler
@@ -53,6 +56,9 @@ import com.one.app.ui.theme.OneTheme
 object HomeTestTags {
     const val CHARACTER_NAME = "home_character_name"
     const val CHARACTER_RACE = "home_character_race"
+    const val CHARACTER_LEVEL = "home_character_level"
+    const val CHARACTER_XP = "home_character_xp"
+    const val OPEN_PROGRESSION_BUTTON = "home_open_progression_button"
     const val START_RUNNING_BUTTON = "home_start_running_button"
     const val START_CYCLING_BUTTON = "home_start_cycling_button"
     const val RESUME_ACTIVE_BUTTON = "home_resume_active_button"
@@ -69,11 +75,13 @@ fun HomeRoute(
     onStartActivity: (ActivityType) -> Unit,
     onOpenActiveSession: () -> Unit,
     onOpenSessionSummary: (Long) -> Unit,
+    onOpenProgression: () -> Unit = {},
     onOpenAuth: () -> Unit = {},
     onSignedOut: () -> Unit = {},
     authRepository: AuthRepository? = null,
     syncOrchestrator: SyncOrchestrator? = null,
     workScheduler: ActivityWorkScheduler? = null,
+    progressionRepository: ProgressionRepository? = null,
     modifier: Modifier = Modifier,
     viewModel: HomeViewModel = viewModel(
         factory = HomeViewModel.factory(
@@ -82,6 +90,7 @@ fun HomeRoute(
             authRepository = authRepository,
             syncOrchestrator = syncOrchestrator,
             workScheduler = workScheduler,
+            progressionRepository = progressionRepository,
         ),
     ),
 ) {
@@ -91,6 +100,7 @@ fun HomeRoute(
         onStartActivity = onStartActivity,
         onOpenActiveSession = onOpenActiveSession,
         onOpenSessionSummary = onOpenSessionSummary,
+        onOpenProgression = onOpenProgression,
         onOpenAuth = onOpenAuth,
         onSyncNowClick = viewModel::onSyncNowClick,
         onConfirmSignOut = { viewModel.onSignOutConfirmed(onSignedOut) },
@@ -105,6 +115,7 @@ fun HomeScreen(
     onStartActivity: (ActivityType) -> Unit = {},
     onOpenActiveSession: () -> Unit = {},
     onOpenSessionSummary: (Long) -> Unit = {},
+    onOpenProgression: () -> Unit = {},
     onOpenAuth: () -> Unit = {},
     onSyncNowClick: () -> Unit = {},
     onConfirmSignOut: () -> Unit = {},
@@ -182,6 +193,7 @@ fun HomeScreen(
                         .padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
+                    val levelSnapshot = LevelProgressCalculator.snapshotFromTotalXp(uiState.progression.totalXp)
                     Card(
                         colors = CardDefaults.cardColors(
                             containerColor = MaterialTheme.colorScheme.primaryContainer,
@@ -190,15 +202,28 @@ fun HomeScreen(
                     ) {
                         Column(
                             modifier = Modifier.padding(20.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Text(
-                                text = character.name,
-                                style = MaterialTheme.typography.headlineSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                modifier = Modifier.testTag(HomeTestTags.CHARACTER_NAME),
-                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = character.name,
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.testTag(HomeTestTags.CHARACTER_NAME),
+                                )
+                                Text(
+                                    text = stringResource(R.string.progression_level_label, levelSnapshot.level),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.testTag(HomeTestTags.CHARACTER_LEVEL),
+                                )
+                            }
                             Text(
                                 text = stringResource(
                                     R.string.home_race_label,
@@ -208,6 +233,62 @@ fun HomeScreen(
                                 color = MaterialTheme.colorScheme.onPrimaryContainer,
                                 modifier = Modifier.testTag(HomeTestTags.CHARACTER_RACE),
                             )
+                            LinearProgressIndicator(
+                                progress = { levelSnapshot.progressFraction },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text(
+                                    text = stringResource(
+                                        R.string.progression_xp_progress_label,
+                                        levelSnapshot.xpIntoCurrentLevel,
+                                        levelSnapshot.xpRequiredForNextLevel,
+                                    ),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                )
+                                Text(
+                                    text = stringResource(R.string.progression_total_xp_label, levelSnapshot.totalXp),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.testTag(HomeTestTags.CHARACTER_XP),
+                                )
+                            }
+                        }
+                    }
+
+                    OutlinedCard(modifier = Modifier.fillMaxWidth()) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.home_progression_card_title),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Text(
+                                text = stringResource(
+                                    R.string.home_progression_card_summary,
+                                    uiState.completedQuestsCount,
+                                    uiState.totalQuestsCount,
+                                    uiState.unlockedAchievementsCount,
+                                    uiState.totalAchievementsCount,
+                                ),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            OutlinedButton(
+                                onClick = onOpenProgression,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag(HomeTestTags.OPEN_PROGRESSION_BUTTON),
+                            ) {
+                                Text(text = stringResource(R.string.home_progression_open_button))
+                            }
                         }
                     }
 

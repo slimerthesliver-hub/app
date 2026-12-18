@@ -122,6 +122,35 @@
     <string name="auth_confirmation_required">Conta criada para %1$s. Confirme seu e-mail e depois faça login.</string>
     <string name="auth_back_button">Voltar</string>
 
+    <string name="progression_level_label">Nível %1$d</string>
+    <string name="progression_xp_progress_label">%1$d / %2$d XP para o próximo nível</string>
+    <string name="progression_total_xp_label">XP total: %1$d</string>
+    <string name="progression_screen_title">Missões e Conquistas</string>
+    <string name="progression_quests_section_title">Missões da semana</string>
+    <string name="progression_achievements_section_title">Conquistas</string>
+    <string name="progression_quest_completed">Concluída</string>
+    <string name="progression_achievement_unlocked">Desbloqueada</string>
+    <string name="progression_achievement_locked">Bloqueada</string>
+    <string name="progression_reward_xp">+%1$d XP</string>
+    <string name="progression_empty_sync_hint">Entre na sua conta e sincronize para carregar suas missões e conquistas do servidor.</string>
+    <string name="home_progression_card_title">Missões e Conquistas</string>
+    <string name="home_progression_card_summary">Missões: %1$d/%2$d • Conquistas: %3$d/%4$d</string>
+    <string name="home_progression_open_button">Ver missões e conquistas</string>
+
+    <string name="summary_xp_section_title">Progressão validada</string>
+    <string name="summary_xp_pending">XP aguardando validação na sincronização com o servidor.</string>
+    <string name="summary_xp_awarded">+%1$d XP pela atividade</string>
+    <string name="summary_xp_bonus">+%1$d XP de bônus (missões e conquistas)</string>
+    <string name="summary_xp_level_up">Subiu de nível!</string>
+    <string name="summary_xp_capped_note">Valor ajustado pelo teto saudável de 250 XP/dia em atividades.</string>
+    <string name="summary_xp_daily_cap">0 XP — Teto diário saudável de 250 XP em atividades já atingido hoje.</string>
+    <string name="summary_xp_too_short">0 XP — Atividade abaixo da duração mínima de 3 minutos para pontuação.</string>
+    <string name="summary_xp_insufficient_data">0 XP — Distância ou pontos GPS insuficientes (mínimo 200 m e 5 pontos).</string>
+    <string name="summary_xp_implausible_speed">0 XP — Velocidade incompatível com a modalidade registrada.</string>
+    <string name="summary_xp_overlapping">0 XP — Horário sobreposto a outra atividade já pontuada.</string>
+    <string name="summary_xp_outside_window">0 XP — Atividade fora da janela de retroatividade de 7 dias.</string>
+    <string name="summary_xp_pre_sprint5">0 XP — Atividade concluída antes da ativação do sistema de progressão.</string>
+
     <string name="notification_channel_tracking_name">Gravação de atividade</string>
     <string name="notification_channel_tracking_description">Mantém o rastreamento por GPS ativo enquanto uma corrida ou pedalada está em andamento.</string>
     <string name="notification_tracking_title">%1$s em andamento</string>

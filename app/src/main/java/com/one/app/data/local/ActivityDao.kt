@@ -127,7 +127,16 @@ interface ActivityDao {
         val sessionId = if (existing == null) {
             insertSession(session.copy(id = 0L))
         } else {
-            val merged = session.copy(id = existing.id)
+            val preserveExistingXp = session.xpAwarded == null &&
+                session.xpStatusKey == "pending_validation" &&
+                existing.xpStatusKey != "pending_validation"
+            val merged = session.copy(
+                id = existing.id,
+                xpAwarded = if (preserveExistingXp) existing.xpAwarded else session.xpAwarded,
+                bonusXpAwarded = if (preserveExistingXp) existing.bonusXpAwarded else session.bonusXpAwarded,
+                xpStatusKey = if (preserveExistingXp) existing.xpStatusKey else session.xpStatusKey,
+                leveledUp = session.leveledUp || existing.leveledUp,
+            )
             updateSession(merged)
             existing.id
         }

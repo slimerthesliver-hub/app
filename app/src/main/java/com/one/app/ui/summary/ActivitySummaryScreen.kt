@@ -34,6 +34,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.one.app.R
 import com.one.app.domain.activity.ActivityRepository
 import com.one.app.domain.activity.ActivityType
+import com.one.app.domain.progression.ActivityXpStatus
 import com.one.app.domain.sync.SyncStatus
 import com.one.app.ui.activity.ActivityFormatters
 
@@ -44,6 +45,9 @@ object ActivitySummaryTestTags {
     const val MAX_SPEED = "summary_max_speed"
     const val PACE = "summary_pace"
     const val SYNC_STATUS = "summary_sync_status"
+    const val XP_CARD = "summary_xp_card"
+    const val XP_TEXT = "summary_xp_text"
+    const val LEVEL_UP_BADGE = "summary_level_up_badge"
     const val MAP_ONLINE_VIEW = "summary_map_online"
     const val MAP_OFFLINE_CANVAS = "summary_map_offline_canvas"
     const val MAP_OFFLINE_BADGE = "summary_map_offline_badge"
@@ -182,6 +186,8 @@ fun ActivitySummaryScreen(
                         }
                     }
 
+                    ActivityXpRewardCard(session = session)
+
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -253,6 +259,73 @@ fun ActivitySummaryScreen(
                         Text(text = stringResource(R.string.activity_back_home_button))
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ActivityXpRewardCard(session: com.one.app.domain.activity.ActivitySession) {
+    val xpMessage = when (session.xpStatus) {
+        ActivityXpStatus.PENDING_VALIDATION -> stringResource(R.string.summary_xp_pending)
+        ActivityXpStatus.AWARDED,
+        ActivityXpStatus.AWARDED_CAPPED -> stringResource(R.string.summary_xp_awarded, session.xpAwarded ?: 0)
+        ActivityXpStatus.DAILY_CAP_REACHED -> stringResource(R.string.summary_xp_daily_cap)
+        ActivityXpStatus.TOO_SHORT -> stringResource(R.string.summary_xp_too_short)
+        ActivityXpStatus.INSUFFICIENT_DATA -> stringResource(R.string.summary_xp_insufficient_data)
+        ActivityXpStatus.IMPLAUSIBLE_SPEED -> stringResource(R.string.summary_xp_implausible_speed)
+        ActivityXpStatus.OVERLAPPING_TIME -> stringResource(R.string.summary_xp_overlapping)
+        ActivityXpStatus.OUTSIDE_RETROACTIVE_WINDOW -> stringResource(R.string.summary_xp_outside_window)
+        ActivityXpStatus.PRE_PROGRESSION_ACTIVITY -> stringResource(R.string.summary_xp_pre_sprint5)
+    }
+
+    OutlinedCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag(ActivitySummaryTestTags.XP_CARD),
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = stringResource(R.string.summary_xp_section_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                if (session.leveledUp) {
+                    Text(
+                        text = stringResource(R.string.summary_xp_level_up),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.testTag(ActivitySummaryTestTags.LEVEL_UP_BADGE),
+                    )
+                }
+            }
+            Text(
+                text = xpMessage,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.testTag(ActivitySummaryTestTags.XP_TEXT),
+            )
+            if (session.bonusXpAwarded > 0) {
+                Text(
+                    text = stringResource(R.string.summary_xp_bonus, session.bonusXpAwarded),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+            if (session.xpStatus == ActivityXpStatus.AWARDED_CAPPED) {
+                Text(
+                    text = stringResource(R.string.summary_xp_capped_note),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
     }

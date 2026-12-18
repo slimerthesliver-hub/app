@@ -4,10 +4,11 @@ import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import com.one.app.domain.progression.ActivityXpStatus
 import com.one.app.domain.sync.SyncStatus
 
 /**
- * Entidade Room que representa uma sessão de corrida ou ciclismo, métricas e estado de sincronização.
+ * Entidade Room que representa uma sessão de corrida ou ciclismo, métricas, sync e XP validado.
  */
 @Entity(
     tableName = "activity_sessions",
@@ -42,4 +43,11 @@ data class ActivitySessionEntity(
     val lastSyncError: String? = null,
     @ColumnInfo(defaultValue = "0")
     val updatedAtMillis: Long = 0L,
+    val xpAwarded: Int? = null,
+    @ColumnInfo(defaultValue = "0")
+    val bonusXpAwarded: Int = 0,
+    @ColumnInfo(defaultValue = "'pending_validation'")
+    val xpStatusKey: String = ActivityXpStatus.PENDING_VALIDATION.storageKey,
+    @ColumnInfo(defaultValue = "0")
+    val leveledUp: Boolean = false,
 )

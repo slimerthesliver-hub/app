@@ -3,6 +3,8 @@ package com.one.app.domain.sync
 import com.one.app.domain.LocalCharacterRecord
 import com.one.app.domain.activity.ActivitySession
 import com.one.app.domain.activity.TrackPoint
+import com.one.app.domain.progression.ActivityProgressionOutcome
+import com.one.app.domain.progression.RemoteProgressionSnapshot
 
 enum class SyncErrorKind {
     TRANSIENT,
@@ -42,4 +44,12 @@ interface RemoteSyncDataSource {
     ): String
 
     suspend fun fetchActivitiesWithPoints(accessToken: String): List<RemoteActivityBundle>
+
+    suspend fun processActivityProgression(
+        accessToken: String,
+        clientId: String,
+        timezoneOffsetMinutes: Int,
+    ): ActivityProgressionOutcome? = null
+
+    suspend fun fetchProgressionSnapshot(accessToken: String): RemoteProgressionSnapshot? = null
 }

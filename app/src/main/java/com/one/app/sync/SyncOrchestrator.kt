@@ -7,6 +7,9 @@ import com.one.app.domain.Race
 import com.one.app.domain.activity.ActivityRepository
 import com.one.app.domain.activity.ActivityStatus
 import com.one.app.domain.auth.AuthRepository
+import com.one.app.domain.progression.ActivityXpStatus
+import com.one.app.domain.progression.CharacterProgression
+import com.one.app.domain.progression.ProgressionRepository
 import com.one.app.domain.sync.RemoteSyncDataSource
 import com.one.app.domain.sync.RemoteSyncException
 import com.one.app.domain.sync.SyncErrorKind
@@ -16,6 +19,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import java.util.TimeZone
 
 sealed interface SyncOutcome {
     data object NotAuthenticated : SyncOutcome
@@ -42,7 +46,11 @@ class SyncOrchestrator(
     private val characterRepository: CharacterRepository,
     private val activityRepository: ActivityRepository,
     private val remoteSyncDataSource: RemoteSyncDataSource,
+    private val progressionRepository: ProgressionRepository? = null,
     private val clockMillis: () -> Long = System::currentTimeMillis,
+    private val timezoneOffsetMinutesProvider: () -> Int = {
+        TimeZone.getDefault().getOffset(System.currentTimeMillis()) / 60_000
+    },
 ) {
     private val syncMutex = Mutex()
     private val _syncState = MutableStateFlow(SyncUiSummary())
@@ -110,6 +118,23 @@ class SyncOrchestrator(
                 when (pushOutcome) {
                     is RemoteCallResult.Ok -> {
                         pushedCount++
+                        val progressionOutcome = runWithAuthRefresh(initialToken) { token ->
+                            remoteSyncDataSource.processActivityProgression(
+                                accessToken = token,
+                                clientId = session.clientId,
+                                timezoneOffsetMinutes = timezoneOffsetMinutesProvider(),
+                            )
+                        }
+                        val award = (progressionOutcome as? RemoteCallResult.Ok)?.value
+                        if (award != null) {
+                            progressionRepository?.saveProgression(
+                                CharacterProgression(
+                                    totalXp = award.totalXp,
+                                    level = award.newLevel,
+                                    updatedAtMillis = clockMillis(),
+                                ),
+                            )
+                        }
                         activityRepository.updateSession(
                             session.copy(
                                 userId = userId,
@@ -117,6 +142,14 @@ class SyncOrchestrator(
                                 lastSyncAttemptMillis = attemptTime,
                                 lastSyncError = null,
                                 updatedAtMillis = clockMillis(),
+                                xpAwarded = award?.activityXp ?: session.xpAwarded,
+                                bonusXpAwarded = award?.bonusXp ?: session.bonusXpAwarded,
+                                xpStatus = if (award != null) {
+                                    ActivityXpStatus.fromServerReasonCode(award.reasonCode)
+                                } else {
+                                    session.xpStatus
+                                },
+                                leveledUp = award?.leveledUp ?: session.leveledUp,
                             ),
                         )
                     }
@@ -183,8 +216,23 @@ class SyncOrchestrator(
                         if (existing != null && (existing.status.isOpen || existing.syncStatus == SyncStatus.PENDING)) {
                             continue
                         }
+                        val mergedSession = if (
+                            existing != null &&
+                            bundle.session.xpAwarded == null &&
+                            bundle.session.xpStatus == ActivityXpStatus.PENDING_VALIDATION &&
+                            existing.xpStatus != ActivityXpStatus.PENDING_VALIDATION
+                        ) {
+                            bundle.session.copy(
+                                xpAwarded = existing.xpAwarded,
+                                bonusXpAwarded = existing.bonusXpAwarded,
+                                xpStatus = existing.xpStatus,
+                                leveledUp = existing.leveledUp,
+                            )
+                        } else {
+                            bundle.session
+                        }
                         activityRepository.upsertSyncedSessionWithPoints(
-                            session = bundle.session,
+                            session = mergedSession,
                             points = bundle.points,
                         )
                         pulledCount++
@@ -197,6 +245,18 @@ class SyncOrchestrator(
                         transientFailureCount++
                     } else {
                         permanentFailureCount++
+                    }
+                }
+            }
+
+            // 5. Pull de progressão (nível, XP total, missões semanais e conquistas)
+            if (progressionRepository != null) {
+                val progressionPull = runWithAuthRefresh(initialToken) { token ->
+                    remoteSyncDataSource.fetchProgressionSnapshot(token)
+                }
+                if (progressionPull is RemoteCallResult.Ok) {
+                    progressionPull.value?.let { snapshot ->
+                        progressionRepository.saveProgressionSnapshot(snapshot)
                     }
                 }
             }

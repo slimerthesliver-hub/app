@@ -276,4 +276,65 @@ class SyncOrchestratorTest {
         assertEquals(SyncStatus.PENDING, actRepo.getSession(1L)?.syncStatus)
         assertTrue(orchestrator.syncState.value.authExpired)
     }
+
+    @Test
+    fun `processes server-validated progression and caches snapshot after pushing activity`() = runTest {
+        val pending = ActivitySession(
+            id = 1L,
+            clientId = "act-prog-1",
+            type = ActivityType.RUNNING,
+            status = ActivityStatus.COMPLETED,
+            startedAtMillis = 1_000L,
+            endedAtMillis = 1_201_000L,
+            activeDurationMillis = 1_200_000L,
+            totalDistanceMeters = 3_000.0,
+            syncStatus = SyncStatus.PENDING,
+        )
+        val actRepo = FakeActivityRepository(initialSessions = listOf(pending))
+        val progRepo = com.one.app.testutil.FakeProgressionRepository()
+        val remote = FakeRemoteSyncDataSource().apply {
+            progressionOutcomeHandler = { _, _, _ ->
+                com.one.app.domain.progression.ActivityProgressionOutcome(
+                    activityXp = 125,
+                    bonusXp = 30,
+                    reasonCode = "AWARDED",
+                    previousLevel = 1,
+                    newLevel = 2,
+                    totalXp = 155,
+                    leveledUp = true,
+                    unlockedAchievementCodes = listOf("first_run"),
+                )
+            }
+            remoteProgressionSnapshot = com.one.app.domain.progression.RemoteProgressionSnapshot(
+                progression = com.one.app.domain.progression.CharacterProgression(totalXp = 155, level = 2, updatedAtMillis = 5_000L),
+                quests = listOf(
+                    com.one.app.domain.progression.QuestProgress("weekly_3_days", "Passos Constantes", "Desc", "2026-12-14", 1, 3, 60, "dias", false, 1),
+                ),
+                achievements = listOf(
+                    com.one.app.domain.progression.AchievementProgress("first_run", "Primeira Corrida", "Desc", 30, true, 5_000L, 1),
+                ),
+            )
+        }
+
+        val orchestrator = SyncOrchestrator(
+            authRepository = FakeAuthRepository(initialSession = sampleAuthSession),
+            characterRepository = FakeCharacterRepository(Character("Thorin", Race.ANAO)),
+            activityRepository = actRepo,
+            remoteSyncDataSource = remote,
+            progressionRepository = progRepo,
+            timezoneOffsetMinutesProvider = { -180 },
+        )
+
+        val outcome = orchestrator.syncAll()
+
+        assertTrue(outcome is SyncOutcome.Success)
+        assertEquals(listOf("act-prog-1" to -180), remote.processedProgressionClientIds)
+        val syncedSession = actRepo.getSession(1L)!!
+        assertEquals(125, syncedSession.xpAwarded)
+        assertEquals(30, syncedSession.bonusXpAwarded)
+        assertEquals(com.one.app.domain.progression.ActivityXpStatus.AWARDED, syncedSession.xpStatus)
+        assertTrue(syncedSession.leveledUp)
+        assertEquals(2, progRepo.getProgression().level)
+        assertEquals(155, progRepo.getProgression().totalXp)
+    }
 }

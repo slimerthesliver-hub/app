@@ -9,9 +9,11 @@ import com.one.app.data.remote.SupabaseConfig
 import com.one.app.data.remote.SupabaseRemoteSyncDataSource
 import com.one.app.data.repository.RoomActivityRepository
 import com.one.app.data.repository.RoomCharacterRepository
+import com.one.app.data.repository.RoomProgressionRepository
 import com.one.app.domain.CharacterRepository
 import com.one.app.domain.activity.ActivityRepository
 import com.one.app.domain.auth.AuthRepository
+import com.one.app.domain.progression.ProgressionRepository
 import com.one.app.domain.sync.RemoteSyncDataSource
 import com.one.app.sync.SyncOrchestrator
 import com.one.app.tracking.ActivityLocationSource
@@ -30,6 +32,7 @@ import java.util.concurrent.TimeUnit
 interface AppContainer {
     val characterRepository: CharacterRepository
     val activityRepository: ActivityRepository
+    val progressionRepository: ProgressionRepository
     val activityLocationSource: ActivityLocationSource
     val activityWorkScheduler: ActivityWorkScheduler
     val activityTrackingCoordinator: ActivityTrackingCoordinator
@@ -69,6 +72,10 @@ class DefaultAppContainer(context: Context) : AppContainer {
         RoomActivityRepository(database.activityDao())
     }
 
+    override val progressionRepository: ProgressionRepository by lazy {
+        RoomProgressionRepository(database.progressionDao())
+    }
+
     override val activityLocationSource: ActivityLocationSource by lazy {
         FusedActivityLocationSource(appContext)
     }
@@ -96,6 +103,7 @@ class DefaultAppContainer(context: Context) : AppContainer {
             onClearLocalUserData = {
                 activityRepository.clearAllSessions()
                 characterRepository.clearCharacter()
+                progressionRepository.clearProgression()
             },
         )
     }
@@ -113,6 +121,7 @@ class DefaultAppContainer(context: Context) : AppContainer {
             characterRepository = characterRepository,
             activityRepository = activityRepository,
             remoteSyncDataSource = remoteSyncDataSource,
+            progressionRepository = progressionRepository,
         )
     }
 }

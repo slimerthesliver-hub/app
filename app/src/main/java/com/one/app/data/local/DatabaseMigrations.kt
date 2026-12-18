@@ -101,4 +101,57 @@ object DatabaseMigrations {
             )
         }
     }
+
+    val MIGRATION_4_5: Migration = object : Migration(4, 5) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE `activity_sessions` ADD COLUMN `xpAwarded` INTEGER")
+            db.execSQL("ALTER TABLE `activity_sessions` ADD COLUMN `bonusXpAwarded` INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE `activity_sessions` ADD COLUMN `xpStatusKey` TEXT NOT NULL DEFAULT 'pending_validation'")
+            db.execSQL("ALTER TABLE `activity_sessions` ADD COLUMN `leveledUp` INTEGER NOT NULL DEFAULT 0")
+
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `character_progression_local` (
+                    `id` INTEGER NOT NULL,
+                    `totalXp` INTEGER NOT NULL,
+                    `level` INTEGER NOT NULL,
+                    `updatedAtMillis` INTEGER NOT NULL,
+                    PRIMARY KEY(`id`)
+                )
+                """.trimIndent(),
+            )
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `user_quests_local` (
+                    `id` TEXT NOT NULL,
+                    `code` TEXT NOT NULL,
+                    `title` TEXT NOT NULL,
+                    `description` TEXT NOT NULL,
+                    `weekStartIso` TEXT NOT NULL,
+                    `progressValue` INTEGER NOT NULL,
+                    `targetValue` INTEGER NOT NULL,
+                    `rewardXp` INTEGER NOT NULL,
+                    `unitLabel` TEXT NOT NULL,
+                    `isCompleted` INTEGER NOT NULL,
+                    `sortOrder` INTEGER NOT NULL,
+                    PRIMARY KEY(`id`)
+                )
+                """.trimIndent(),
+            )
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `user_achievements_local` (
+                    `code` TEXT NOT NULL,
+                    `title` TEXT NOT NULL,
+                    `description` TEXT NOT NULL,
+                    `rewardXp` INTEGER NOT NULL,
+                    `isUnlocked` INTEGER NOT NULL,
+                    `unlockedAtMillis` INTEGER,
+                    `sortOrder` INTEGER NOT NULL,
+                    PRIMARY KEY(`code`)
+                )
+                """.trimIndent(),
+            )
+        }
+    }
 }

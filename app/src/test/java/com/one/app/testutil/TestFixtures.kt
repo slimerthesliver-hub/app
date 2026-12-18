@@ -11,6 +11,12 @@ import com.one.app.domain.activity.TrackPoint
 import com.one.app.domain.auth.AuthRepository
 import com.one.app.domain.auth.AuthResult
 import com.one.app.domain.auth.AuthSession
+import com.one.app.domain.progression.AchievementProgress
+import com.one.app.domain.progression.ActivityProgressionOutcome
+import com.one.app.domain.progression.CharacterProgression
+import com.one.app.domain.progression.ProgressionRepository
+import com.one.app.domain.progression.QuestProgress
+import com.one.app.domain.progression.RemoteProgressionSnapshot
 import com.one.app.domain.sync.RemoteActivityBundle
 import com.one.app.domain.sync.RemoteCharacterDto
 import com.one.app.domain.sync.RemoteSyncDataSource
@@ -238,8 +244,11 @@ class FakeRemoteSyncDataSource : RemoteSyncDataSource {
     val remoteActivitiesByClientId = linkedMapOf<String, RemoteActivityBundle>()
     var pushHandler: (suspend (String, ActivitySession, List<TrackPoint>) -> String)? = null
     var fetchActivitiesHandler: (suspend (String) -> List<RemoteActivityBundle>)? = null
+    var progressionOutcomeHandler: (suspend (String, String, Int) -> ActivityProgressionOutcome?)? = null
+    var remoteProgressionSnapshot: RemoteProgressionSnapshot? = null
     var upsertCharacterCount = 0
     val pushedClientIds = mutableListOf<String>()
+    val processedProgressionClientIds = mutableListOf<Pair<String, Int>>()
 
     override suspend fun upsertCharacter(accessToken: String, record: LocalCharacterRecord): RemoteCharacterDto {
         upsertCharacterCount++
@@ -273,6 +282,52 @@ class FakeRemoteSyncDataSource : RemoteSyncDataSource {
     override suspend fun fetchActivitiesWithPoints(accessToken: String): List<RemoteActivityBundle> {
         fetchActivitiesHandler?.let { return it(accessToken) }
         return remoteActivitiesByClientId.values.toList()
+    }
+
+    override suspend fun processActivityProgression(
+        accessToken: String,
+        clientId: String,
+        timezoneOffsetMinutes: Int,
+    ): ActivityProgressionOutcome? {
+        processedProgressionClientIds.add(clientId to timezoneOffsetMinutes)
+        return progressionOutcomeHandler?.invoke(accessToken, clientId, timezoneOffsetMinutes)
+    }
+
+    override suspend fun fetchProgressionSnapshot(accessToken: String): RemoteProgressionSnapshot? =
+        remoteProgressionSnapshot
+}
+
+class FakeProgressionRepository(
+    initialProgression: CharacterProgression = CharacterProgression(),
+    initialQuests: List<QuestProgress> = emptyList(),
+    initialAchievements: List<AchievementProgress> = emptyList(),
+) : ProgressionRepository {
+    private val progressionFlow = MutableStateFlow(initialProgression)
+    private val questsFlow = MutableStateFlow(initialQuests)
+    private val achievementsFlow = MutableStateFlow(initialAchievements)
+
+    override fun observeProgression(): Flow<CharacterProgression> = progressionFlow.asStateFlow()
+
+    override suspend fun getProgression(): CharacterProgression = progressionFlow.value
+
+    override fun observeQuests(): Flow<List<QuestProgress>> = questsFlow.asStateFlow()
+
+    override fun observeAchievements(): Flow<List<AchievementProgress>> = achievementsFlow.asStateFlow()
+
+    override suspend fun saveProgressionSnapshot(snapshot: RemoteProgressionSnapshot) {
+        progressionFlow.value = snapshot.progression
+        questsFlow.value = snapshot.quests
+        achievementsFlow.value = snapshot.achievements
+    }
+
+    override suspend fun saveProgression(progression: CharacterProgression) {
+        progressionFlow.value = progression
+    }
+
+    override suspend fun clearProgression() {
+        progressionFlow.value = CharacterProgression()
+        questsFlow.value = emptyList()
+        achievementsFlow.value = emptyList()
     }
 }
 

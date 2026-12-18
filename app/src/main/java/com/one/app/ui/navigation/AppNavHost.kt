@@ -19,6 +19,7 @@ import com.one.app.domain.CharacterRepository
 import com.one.app.domain.activity.ActivityRepository
 import com.one.app.domain.activity.ActivityType
 import com.one.app.domain.auth.AuthRepository
+import com.one.app.domain.progression.ProgressionRepository
 import com.one.app.sync.SyncOrchestrator
 import com.one.app.tracking.ActivityTrackingCoordinator
 import com.one.app.tracking.ActivityWorkScheduler
@@ -27,6 +28,7 @@ import com.one.app.ui.activity.ActivityRecordingRoute
 import com.one.app.ui.auth.AuthRoute
 import com.one.app.ui.creation.CharacterCreationRoute
 import com.one.app.ui.home.HomeRoute
+import com.one.app.ui.progression.ProgressionRoute
 import com.one.app.ui.summary.ActivitySummaryRoute
 
 /**
@@ -42,6 +44,7 @@ fun AppNavHost(
     authRepository: AuthRepository? = null,
     syncOrchestrator: SyncOrchestrator? = null,
     workScheduler: ActivityWorkScheduler? = null,
+    progressionRepository: ProgressionRepository? = null,
     navController: NavHostController = rememberNavController(),
     isOnlineOverride: Boolean? = null,
     startupViewModel: AppStartupViewModel = viewModel(
@@ -126,6 +129,7 @@ fun AppNavHost(
                         authRepository = authRepository,
                         syncOrchestrator = syncOrchestrator,
                         workScheduler = workScheduler,
+                        progressionRepository = progressionRepository,
                         onStartActivity = { activityType ->
                             navController.navigate(AppDestinations.activityRecordingRoute(activityType)) {
                                 launchSingleTop = true
@@ -138,6 +142,11 @@ fun AppNavHost(
                         },
                         onOpenSessionSummary = { sessionId ->
                             navController.navigate(AppDestinations.activitySummaryRoute(sessionId)) {
+                                launchSingleTop = true
+                            }
+                        },
+                        onOpenProgression = {
+                            navController.navigate(AppDestinations.PROGRESSION) {
                                 launchSingleTop = true
                             }
                         },
@@ -155,6 +164,15 @@ fun AppNavHost(
                             }
                         },
                     )
+                }
+
+                composable(AppDestinations.PROGRESSION) {
+                    if (progressionRepository != null) {
+                        ProgressionRoute(
+                            progressionRepository = progressionRepository,
+                            onBack = { navController.popBackStack() },
+                        )
+                    }
                 }
 
                 composable(

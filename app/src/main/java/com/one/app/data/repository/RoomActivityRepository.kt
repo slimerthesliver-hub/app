@@ -8,6 +8,7 @@ import com.one.app.domain.activity.ActivitySession
 import com.one.app.domain.activity.ActivityStatus
 import com.one.app.domain.activity.ActivityType
 import com.one.app.domain.activity.TrackPoint
+import com.one.app.domain.progression.ActivityXpStatus
 import com.one.app.domain.sync.SyncStatus
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -122,6 +123,10 @@ class RoomActivityRepository(
             lastSyncAttemptMillis = lastSyncAttemptMillis,
             lastSyncError = lastSyncError,
             updatedAtMillis = updatedAtMillis,
+            xpAwarded = xpAwarded,
+            bonusXpAwarded = bonusXpAwarded,
+            xpStatus = ActivityXpStatus.fromStorageKey(xpStatusKey),
+            leveledUp = leveledUp,
         )
 
     private fun ActivitySession.toEntity(): ActivitySessionEntity =
@@ -146,6 +151,10 @@ class RoomActivityRepository(
             lastSyncAttemptMillis = lastSyncAttemptMillis,
             lastSyncError = lastSyncError,
             updatedAtMillis = updatedAtMillis,
+            xpAwarded = xpAwarded,
+            bonusXpAwarded = bonusXpAwarded,
+            xpStatusKey = xpStatus.storageKey,
+            leveledUp = leveledUp,
         )
 
     private fun TrackPointEntity.toDomain(): TrackPoint =

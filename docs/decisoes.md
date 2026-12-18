@@ -122,3 +122,27 @@
 - [x] Build (`assembleDebug`), `lintDebug` (`0` erros), `52/52` testes unitários e `17/17` testes instrumentados aprovados no emulador `Medium_Phone_API_37.0`.
 - [x] Mudanças versionadas no Git na branch `main` (com `local.properties` mantido fora do repositório).
 - [ ] Validação prática de reconexão offline/online em aparelho físico *(pendente junto ao teste de campo das Sprints 2–3).*
+
+---
+
+## 8. Decisões — Sprint 5 (XP, Níveis, Missões e Conquistas)
+
+> **Objetivo da Sprint 5:** Implementar a primeira versão da progressão RPG conectada às atividades de corrida e ciclismo, com concessão de XP validada exclusivamente no backend (Supabase/PostgreSQL), níveis, missões semanais e conquistas com cache offline no Room v5.
+
+| # | Decisão | Definição adotada | Status |
+|---|---|---|---|
+| 1 | **Regras de XP por atividade** | Elegibilidade: `>= 3 min`, `>= 200 m`, `>= 5` pontos válidos, velocidade plausível e sem sobreposição temporal. Fórmula: `2 XP/min` ativo + `20 XP/km` (corrida) / `8 XP/km` (ciclismo) + `+25 XP` no 1º treino elegível do dia, com **teto saudável de `250 XP/dia`** em atividades. **Zero bônus por raça e zero bônus por velocidade máxima.** | **Fechado** (aprovado para Sprint 5) |
+| 2 | **Curva de níveis, missões e conquistas** | Nível `N -> N+1` exige `100 + (N - 1) * 50` XP. 3 missões semanais (`Passos Constantes +60 XP`, `Estrada do Viajante +50 XP`, `Tempo em Marcha +50 XP`) e 5 conquistas permanentes **com bônus único de XP fora do teto diário** (`Primeira Corrida +30`, `Primeira Pedalada +30`, `Explorador Versátil +40`, `Ritmo Firme +40`, `Marco das 10 Léguas +75`). | **Fechado** (aprovado pelo usuário) |
+| 3 | **Fuso horário e janela retroativa** | Corte de dia e semana calculado no backend usando o **fuso do aparelho (`p_tz_offset_minutes`)** com janela máxima de retroatividade de **`7 dias`** (e rejeição de datas futuras `> 15 min`). | **Fechado** (aprovado pelo usuário) |
+| 4 | **Corte de vigência** | **Somente atividades concluídas a partir da Sprint 5** (`ended_at >= private.progression_config.effective_at`) concedem XP; treinos anteriores recebem `PRE_PROGRESSION_ACTIVITY` (`0 XP`). | **Fechado** (aprovado pelo usuário) |
+| 5 | **Autoridade no backend e segurança** | Tabelas de progressão (`character_progression`, `xp_ledger`, `user_quests`, `user_achievements`) com `SELECT` somente via RLS para `authenticated` e zero permissão de escrita direta; mutações executadas exclusivamente por `public.process_activity_progression` (`SECURITY INVOKER`) delegando a `private.award_progression_for_activity` (`SECURITY DEFINER` em schema privado), com `UNIQUE (user_id, source_type, source_id)` e lock `FOR UPDATE`. | **Fechado** (`0` alertas em `get_advisors(security)`) |
+| 6 | **Cache local Room v5** | `MIGRATION_4_5` adiciona colunas de XP validado em `activity_sessions` e tabelas `character_progression_local`, `user_quests_local` e `user_achievements_local`; atividades offline exibem *"XP aguardando validação na sincronização"* até confirmação do backend. | **Fechado** |
+
+### Checkpoint da Sprint 5
+
+- [x] Migração de progressão (XP, níveis, 3 missões semanais e 5 conquistas com bônus de XP) aplicada no Supabase (`one-app`) e versionada em `supabase/migrations/20261217000002_sprint5_progression_xp_quests_achievements.sql`.
+- [x] `get_advisors(security)` com `0` alertas; testes SQL validaram equidade entre raças, idempotência, teto de `250 XP/dia`, bloqueio de sobreposição/duração mínima/pré-Sprint 5 e negação de escrita direta via RLS.
+- [x] Room evoluído para v5 (`MIGRATION_4_5` + `5.json`), integração de RPC/pull no `SyncOrchestrator`, barra de nível/XP na Home, card de XP no Resumo e tela de Missões e Conquistas implementados.
+- [x] Build (`assembleDebug`), `lintDebug` (`0` erros), `56/56` testes unitários e `20/20` testes instrumentados aprovados no emulador `Medium_Phone_API_37.0`.
+- [x] Mudanças versionadas no Git na branch `main`.
+- [ ] Validação prática em aparelho Android físico *(pendente junto ao teste de campo das Sprints 2–4).*
