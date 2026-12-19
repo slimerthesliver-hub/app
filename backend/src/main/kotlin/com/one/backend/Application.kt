@@ -46,6 +46,7 @@ import io.ktor.server.routing.route
 import io.ktor.server.routing.routing
 import kotlinx.serialization.json.Json
 import org.slf4j.event.Level
+import java.io.File
 
 data class BackendServerConfig(
     val port: Int,
@@ -57,10 +58,10 @@ data class BackendServerConfig(
     val jwtAudience: String,
 ) {
     companion object {
-        fun fromEnv(env: Map<String, String> = System.getenv()): BackendServerConfig {
+        fun fromEnv(env: Map<String, String> = loadEnvWithDotEnvFallback()): BackendServerConfig {
             val jwtSecret = env["JWT_SECRET"]?.trim().orEmpty()
             require(jwtSecret.length >= 32) {
-                "JWT_SECRET obrigatorio e precisa ter ao menos 32 caracteres. Configure via variavel de ambiente."
+                "JWT_SECRET obrigatorio e precisa ter ao menos 32 caracteres. Configure via variavel de ambiente ou backend/.env."
             }
             return BackendServerConfig(
                 port = env["PORT"]?.toIntOrNull() ?: 8080,
@@ -75,6 +76,28 @@ data class BackendServerConfig(
                 jwtAudience = env["JWT_AUDIENCE"]?.trim().takeUnless { it.isNullOrBlank() }
                     ?: "one-app-android",
             )
+        }
+
+        private fun loadEnvWithDotEnvFallback(): Map<String, String> {
+            val merged = LinkedHashMap<String, String>()
+            val candidateFiles = listOf(File(".env"), File("backend/.env"))
+            for (file in candidateFiles) {
+                if (!file.isFile) continue
+                file.readLines()
+                    .map { it.trim() }
+                    .filter { it.isNotEmpty() && !it.startsWith("#") && it.contains("=") }
+                    .forEach { line ->
+                        val idx = line.indexOf('=')
+                        val key = line.substring(0, idx).trim()
+                        val value = line.substring(idx + 1).trim().removeSurrounding("\"").removeSurrounding("'")
+                        if (key.isNotEmpty()) {
+                            merged[key] = value
+                        }
+                    }
+            }
+            // Variaveis de ambiente do sistema sempre tem prioridade sobre arquivo .env local.
+            merged.putAll(System.getenv())
+            return merged
         }
     }
 }

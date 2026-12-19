@@ -134,10 +134,10 @@ class InMemoryBackendStore(
 
     override fun upsertCharacter(userId: String, request: CharacterUpsertRequest): CharacterResponse {
         val trimmedName = request.name.trim()
-        if (trimmedName.isEmpty() || trimmedName.length > 24) {
+        if (trimmedName.isEmpty() || trimmedName.length > 20) {
             throw BadRequestException("invalid_character_name", "Nome de personagem inválido.")
         }
-        if (request.raceKey !in setOf("dwarf", "elf", "orc", "human")) {
+        if (request.raceKey !in setOf("anao", "elfo", "orc", "humano")) {
             throw BadRequestException("invalid_race", "Raça inválida.")
         }
         val saved = CharacterResponse(

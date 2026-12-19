@@ -169,7 +169,7 @@ class BackendApiTest {
         val putRes = http.put("/api/v1/character") {
             bearerAuth(userA.accessToken)
             contentType(ContentType.Application.Json)
-            setBody(CharacterUpsertRequest(charClientId, "Thorin", "dwarf", fixedNowMillis))
+            setBody(CharacterUpsertRequest(charClientId, "Thorin", "anao", fixedNowMillis))
         }
         assertEquals(HttpStatusCode.OK, putRes.status)
         assertEquals("Thorin", putRes.body<CharacterResponse>().name)
@@ -249,12 +249,12 @@ class BackendApiTest {
         http.put("/api/v1/character") {
             bearerAuth(dwarfUser.accessToken)
             contentType(ContentType.Application.Json)
-            setBody(CharacterUpsertRequest(UUID.randomUUID().toString(), "Thorin", "dwarf", fixedNowMillis))
+            setBody(CharacterUpsertRequest(UUID.randomUUID().toString(), "Thorin", "anao", fixedNowMillis))
         }
         http.put("/api/v1/character") {
             bearerAuth(elfUser.accessToken)
             contentType(ContentType.Application.Json)
-            setBody(CharacterUpsertRequest(UUID.randomUUID().toString(), "Legolas", "elf", fixedNowMillis))
+            setBody(CharacterUpsertRequest(UUID.randomUUID().toString(), "Legolas", "elfo", fixedNowMillis))
         }
 
         val utcHour = java.time.Instant.ofEpochMilli(fixedNowMillis).atOffset(java.time.ZoneOffset.UTC).hour
