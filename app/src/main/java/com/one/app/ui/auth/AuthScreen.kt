@@ -18,10 +18,14 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -34,6 +38,7 @@ import com.one.app.domain.CharacterRepository
 import com.one.app.domain.auth.AuthRepository
 import com.one.app.sync.SyncOrchestrator
 import com.one.app.tracking.ActivityWorkScheduler
+import com.one.app.ui.privacy.PrivacyPolicyDialog
 
 object AuthTestTags {
     const val EMAIL_INPUT = "auth_email_input"
@@ -43,6 +48,7 @@ object AuthTestTags {
     const val INFO_TEXT = "auth_info_text"
     const val SIGN_IN_CHIP = "auth_mode_sign_in"
     const val SIGN_UP_CHIP = "auth_mode_sign_up"
+    const val PRIVACY_POLICY_BUTTON = "auth_privacy_policy_button"
 }
 
 @Composable
@@ -97,6 +103,12 @@ fun AuthScreen(
     onBackClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    var showPrivacyDialog by rememberSaveable { mutableStateOf(false) }
+
+    if (showPrivacyDialog) {
+        PrivacyPolicyDialog(onDismiss = { showPrivacyDialog = false })
+    }
+
     Scaffold(
         modifier = modifier.fillMaxSize(),
         topBar = {
@@ -204,6 +216,15 @@ fun AuthScreen(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(text = stringResource(R.string.auth_back_button))
+            }
+
+            TextButton(
+                onClick = { showPrivacyDialog = true },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag(AuthTestTags.PRIVACY_POLICY_BUTTON),
+            ) {
+                Text(text = stringResource(R.string.privacy_policy_button))
             }
         }
     }

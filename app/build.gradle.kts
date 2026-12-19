@@ -31,6 +31,32 @@ val backendBaseUrl = (
         ?: ""
 ).trim()
 
+val releaseStoreFilePath = (
+    localProps.getProperty("release.storeFile")
+        ?: System.getenv("RELEASE_STORE_FILE")
+        ?: ""
+).trim()
+val releaseStorePassword = (
+    localProps.getProperty("release.storePassword")
+        ?: System.getenv("RELEASE_STORE_PASSWORD")
+        ?: ""
+).trim()
+val releaseKeyAlias = (
+    localProps.getProperty("release.keyAlias")
+        ?: System.getenv("RELEASE_KEY_ALIAS")
+        ?: ""
+).trim()
+val releaseKeyPassword = (
+    localProps.getProperty("release.keyPassword")
+        ?: System.getenv("RELEASE_KEY_PASSWORD")
+        ?: ""
+).trim()
+val hasReleaseSigning = releaseStoreFilePath.isNotEmpty() &&
+    releaseStorePassword.isNotEmpty() &&
+    releaseKeyAlias.isNotEmpty() &&
+    releaseKeyPassword.isNotEmpty() &&
+    file(releaseStoreFilePath).exists()
+
 android {
     // Package namespace used for generated R and BuildConfig classes
     namespace = "com.one.app"
@@ -50,14 +76,28 @@ android {
         buildConfigField("String", "BACKEND_BASE_URL", "\"$backendBaseUrl\"")
     }
 
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = file(releaseStoreFilePath)
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // Code shrinking/obfuscation is disabled; enable for production releases
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
     }
 

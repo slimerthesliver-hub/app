@@ -168,6 +168,15 @@ class PostgresBackendStore(
         }
     }
 
+    override fun deleteUser(userId: String) {
+        dataSource.connection.use { conn ->
+            conn.prepareStatement("DELETE FROM users WHERE id = ?::uuid").use { ps ->
+                ps.setString(1, userId)
+                ps.executeUpdate()
+            }
+        }
+    }
+
     override fun upsertCharacter(userId: String, request: CharacterUpsertRequest): CharacterResponse {
         val trimmedName = request.name.trim()
         if (trimmedName.isEmpty() || trimmedName.length > 20) {

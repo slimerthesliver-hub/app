@@ -18,6 +18,7 @@ import com.one.backend.security.TokenService
 import io.ktor.client.call.body
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.request.bearerAuth
+import io.ktor.client.request.delete
 import io.ktor.client.request.get
 import io.ktor.client.request.post
 import io.ktor.client.request.put
@@ -406,5 +407,50 @@ class BackendApiTest {
         assertEquals(5, snapshot.achievements.size)
         assertTrue(snapshot.achievements.first { it.code == "first_run" }.isUnlocked)
         assertTrue(snapshot.achievements.first { it.code == "first_ride" }.isUnlocked)
+    }
+
+    @Test
+    fun `delete account removes user data and revokes credentials`() = testApplication {
+        val store = InMemoryBackendStore(effectiveAtMillis = fixedEffectiveMillis, clockMillis = { fixedNowMillis })
+        val tokenService = TokenService(testJwtConfig, clockSeconds = { fixedNowMillis / 1_000L })
+        application {
+            configureModule(store = store, tokenService = tokenService, clockSeconds = { fixedNowMillis / 1_000L })
+        }
+
+        val http = createClient {
+            install(ContentNegotiation) {
+                json(Json { ignoreUnknownKeys = true })
+            }
+        }
+
+        val session = http.post("/api/v1/auth/signup") {
+            contentType(ContentType.Application.Json)
+            setBody(AuthCredentialsRequest("delete_me@example.com", "senha123"))
+        }.body<AuthSessionResponse>()
+
+        http.put("/api/v1/character") {
+            bearerAuth(session.accessToken)
+            contentType(ContentType.Application.Json)
+            setBody(CharacterUpsertRequest(UUID.randomUUID().toString(), "Borin", "anao", fixedNowMillis))
+        }
+
+        val deleteRes = http.delete("/api/v1/account") {
+            bearerAuth(session.accessToken)
+        }
+        assertEquals(HttpStatusCode.NoContent, deleteRes.status)
+
+        // Login with deleted credentials must fail with 401
+        val loginAfterDelete = http.post("/api/v1/auth/signin") {
+            contentType(ContentType.Application.Json)
+            setBody(AuthCredentialsRequest("delete_me@example.com", "senha123"))
+        }
+        assertEquals(HttpStatusCode.Unauthorized, loginAfterDelete.status)
+
+        // Refresh token from deleted account must fail with 401
+        val refreshAfterDelete = http.post("/api/v1/auth/refresh") {
+            contentType(ContentType.Application.Json)
+            setBody(RefreshTokenRequest(session.refreshToken))
+        }
+        assertEquals(HttpStatusCode.Unauthorized, refreshAfterDelete.status)
     }
 }

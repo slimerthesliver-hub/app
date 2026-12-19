@@ -167,3 +167,26 @@ Para substituir a dependência do Supabase mantendo todas as regras das Sprints 
   - `app/src/debug/res/xml/network_security_config.xml` libera HTTP local exclusivamente para `10.0.2.2`, `localhost` e `127.0.0.1` em builds `debug`; builds `release` permanecem estritamente HTTPS.
 - **Segredos e credenciais:**
   - Nenhuma senha de banco (`DATABASE_PASSWORD`) ou chave de assinatura (`JWT_SECRET`) é gravada no código ou no Git; tudo é injetado por variáveis de ambiente no `:backend` (modelo documentado em `backend/.env.example`).
+
+---
+
+## 10. Sprint 6 — Privacidade, Exclusão de Conta e Endurecimento de `release`
+
+- **Exclusão permanente de conta e dados (`DELETE /api/v1/account`):**
+  - Endpoint autenticado no `:backend` remove o usuário em cascata no PostgreSQL (`users`, `refresh_tokens`, `characters`, `activities`, `activity_track_points`, `character_progression`, `xp_ledger`, `user_quests`, `user_achievements`).
+  - No app Android, o card de conta na `HomeScreen` expõe a ação **Excluir conta e dados** com diálogo de confirmação explícita; após sucesso remoto, limpa Keystore e Room e redireciona para criação de personagem.
+- **Transparência de privacidade no app (`PrivacyPolicyDialog`):**
+  - Acessível tanto na tela de `Auth` quanto na `Home`, detalhando dados coletados, uso exclusivo de GPS durante gravações ativas com notificação, criptografia de sessão, fallback offline e exclusão de dados.
+- **Endurecimento de build `release` e testes locais em `debug`:**
+  - `app/src/main/res/xml/network_security_config.xml` bloqueia HTTP sem TLS em `release` desde `minSdk 24` (`cleartextTrafficPermitted="false"`).
+  - `app/src/debug/res/xml/network_security_config.xml` libera HTTP apenas em builds `debug` para teste em rede local Wi-Fi, `adb reverse` e emulador.
+  - `app/build.gradle.kts` habilita `isMinifyEnabled = true` e `isShrinkResources = true` em `release`, com regras R8 em `app/proguard-rules.pro` e assinatura `release` opcional via `local.properties` / variáveis de ambiente (fora do Git).
+- **Roteiro de validação de campo:** documentado em `docs/validacao-sprint6.md`.
+
+### Checkpoint da Sprint 6
+
+- [x] `DELETE /api/v1/account` implementado e testado no `:backend` (com cascade SQL no PostgreSQL).
+- [x] Fluxo de exclusão de conta e resumo de Política de Privacidade implementados no `:app` com testes unitários.
+- [x] Hardening `release` (R8/ProGuard, `isShrinkResources`, HTTPS-only desde API 24 e assinatura externa opcional) e guia de evidências (`docs/validacao-sprint6.md`) concluídos.
+- [ ] Execução do checklist ponta a ponta em aparelho Android físico (corrida, ciclismo, GPS com tela bloqueada, modo avião e sync em rede local/HTTPS).
+- [ ] Publicação do backend em URL HTTPS + geração do `.aab` assinado para distribuição inicial (Teste Interno/Fechado).

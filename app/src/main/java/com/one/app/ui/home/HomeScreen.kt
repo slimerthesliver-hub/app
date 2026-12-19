@@ -51,6 +51,7 @@ import com.one.app.domain.sync.SyncStatus
 import com.one.app.sync.SyncOrchestrator
 import com.one.app.tracking.ActivityWorkScheduler
 import com.one.app.ui.activity.ActivityFormatters
+import com.one.app.ui.privacy.PrivacyPolicyDialog
 import com.one.app.ui.theme.OneTheme
 
 object HomeTestTags {
@@ -64,6 +65,8 @@ object HomeTestTags {
     const val RESUME_ACTIVE_BUTTON = "home_resume_active_button"
     const val ACCOUNT_SIGN_IN_BUTTON = "home_account_sign_in_button"
     const val SYNC_NOW_BUTTON = "home_sync_now_button"
+    const val DELETE_ACCOUNT_BUTTON = "home_delete_account_button"
+    const val PRIVACY_POLICY_BUTTON = "home_privacy_policy_button"
 
     fun completedSessionCard(sessionId: Long): String = "home_completed_session_$sessionId"
 }
@@ -104,6 +107,7 @@ fun HomeRoute(
         onOpenAuth = onOpenAuth,
         onSyncNowClick = viewModel::onSyncNowClick,
         onConfirmSignOut = { viewModel.onSignOutConfirmed(onSignedOut) },
+        onConfirmDeleteAccount = { viewModel.onDeleteAccountConfirmed(onSignedOut) },
         modifier = modifier,
     )
 }
@@ -119,9 +123,39 @@ fun HomeScreen(
     onOpenAuth: () -> Unit = {},
     onSyncNowClick: () -> Unit = {},
     onConfirmSignOut: () -> Unit = {},
+    onConfirmDeleteAccount: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var showSignOutDialog by rememberSaveable { mutableStateOf(false) }
+    var showDeleteAccountDialog by rememberSaveable { mutableStateOf(false) }
+    var showPrivacyPolicyDialog by rememberSaveable { mutableStateOf(false) }
+
+    if (showPrivacyPolicyDialog) {
+        PrivacyPolicyDialog(onDismiss = { showPrivacyPolicyDialog = false })
+    }
+
+    if (showDeleteAccountDialog) {
+        AlertDialog(
+            onDismissRequest = { showDeleteAccountDialog = false },
+            title = { Text(text = stringResource(R.string.home_delete_account_dialog_title)) },
+            text = { Text(text = stringResource(R.string.home_delete_account_dialog_body)) },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showDeleteAccountDialog = false
+                        onConfirmDeleteAccount()
+                    },
+                ) {
+                    Text(text = stringResource(R.string.home_delete_account_dialog_confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteAccountDialog = false }) {
+                    Text(text = stringResource(R.string.activity_finish_dialog_cancel))
+                }
+            },
+        )
+    }
 
     if (showSignOutDialog) {
         AlertDialog(
@@ -379,11 +413,15 @@ fun HomeScreen(
                     AccountSyncCard(
                         signedInEmail = uiState.signedInEmail,
                         isSyncing = uiState.isSyncing,
+                        isDeletingAccount = uiState.isDeletingAccount,
                         pendingSyncCount = uiState.pendingSyncCount,
                         syncErrorMessage = uiState.syncErrorMessage,
+                        accountActionError = uiState.accountActionError,
                         onOpenAuth = onOpenAuth,
                         onSyncNowClick = onSyncNowClick,
                         onSignOutClick = { showSignOutDialog = true },
+                        onDeleteAccountClick = { showDeleteAccountDialog = true },
+                        onOpenPrivacyPolicy = { showPrivacyPolicyDialog = true },
                     )
 
                     if (uiState.completedSessions.isNotEmpty()) {
@@ -488,12 +526,17 @@ fun HomeScreen(
 private fun AccountSyncCard(
     signedInEmail: String?,
     isSyncing: Boolean,
+    isDeletingAccount: Boolean,
     pendingSyncCount: Int,
     syncErrorMessage: String?,
+    accountActionError: String?,
     onOpenAuth: () -> Unit,
     onSyncNowClick: () -> Unit,
     onSignOutClick: () -> Unit,
+    onDeleteAccountClick: () -> Unit,
+    onOpenPrivacyPolicy: () -> Unit,
 ) {
+    val isBusy = isSyncing || isDeletingAccount
     OutlinedCard(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier.padding(16.dp),
@@ -525,6 +568,7 @@ private fun AccountSyncCard(
                 )
                 Text(
                     text = when {
+                        isDeletingAccount -> stringResource(R.string.home_deleting_account_label)
                         isSyncing -> stringResource(R.string.sync_status_syncing)
                         pendingSyncCount > 0 -> stringResource(R.string.home_account_pending_count, pendingSyncCount)
                         else -> stringResource(R.string.home_account_all_synced)
@@ -532,7 +576,7 @@ private fun AccountSyncCard(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                syncErrorMessage?.let { error ->
+                (accountActionError ?: syncErrorMessage)?.let { error ->
                     Text(
                         text = error,
                         style = MaterialTheme.typography.bodySmall,
@@ -545,7 +589,7 @@ private fun AccountSyncCard(
                 ) {
                     Button(
                         onClick = onSyncNowClick,
-                        enabled = !isSyncing,
+                        enabled = !isBusy,
                         modifier = Modifier
                             .weight(1f)
                             .testTag(HomeTestTags.SYNC_NOW_BUTTON),
@@ -554,12 +598,32 @@ private fun AccountSyncCard(
                     }
                     OutlinedButton(
                         onClick = onSignOutClick,
-                        enabled = !isSyncing,
+                        enabled = !isBusy,
                         modifier = Modifier.weight(1f),
                     ) {
                         Text(text = stringResource(R.string.home_account_sign_out_button))
                     }
                 }
+                TextButton(
+                    onClick = onDeleteAccountClick,
+                    enabled = !isBusy,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag(HomeTestTags.DELETE_ACCOUNT_BUTTON),
+                ) {
+                    Text(
+                        text = stringResource(R.string.home_delete_account_button),
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
+            TextButton(
+                onClick = onOpenPrivacyPolicy,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag(HomeTestTags.PRIVACY_POLICY_BUTTON),
+            ) {
+                Text(text = stringResource(R.string.privacy_policy_button))
             }
         }
     }

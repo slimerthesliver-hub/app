@@ -39,6 +39,7 @@ import io.ktor.server.request.httpMethod
 import io.ktor.server.request.path
 import io.ktor.server.request.receive
 import io.ktor.server.response.respond
+import io.ktor.server.routing.delete
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import io.ktor.server.routing.put
@@ -353,6 +354,11 @@ fun Application.configureModule(
                         tzOffsetMinutes = tzOffsetMinutes,
                     )
                     call.respond(HttpStatusCode.OK, snapshot)
+                }
+
+                delete("/account") {
+                    store.deleteUser(call.requireUserId())
+                    call.respond(HttpStatusCode.NoContent)
                 }
             }
         }

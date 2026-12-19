@@ -4,6 +4,7 @@ import com.one.app.data.remote.BackendConfig
 import com.one.app.domain.auth.AuthRepository
 import com.one.app.domain.auth.AuthResult
 import com.one.app.domain.auth.AuthSession
+import com.one.app.domain.auth.DeleteAccountResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -102,6 +103,50 @@ class BackendAuthRepository(
         _currentSession.value = null
         onClearLocalUserData()
     }
+
+    override suspend fun deleteAccount(): DeleteAccountResult {
+        if (!config.isConfigured) return DeleteAccountResult.NotConfigured
+        var token = getValidAccessToken(forceRefresh = false)
+            ?: return DeleteAccountResult.Unauthorized
+
+        var result = executeDeleteAccountRequest(token)
+        if (result == DeleteAccountResult.Unauthorized) {
+            token = getValidAccessToken(forceRefresh = true)
+                ?: return DeleteAccountResult.Unauthorized
+            result = executeDeleteAccountRequest(token)
+        }
+
+        if (result == DeleteAccountResult.Deleted) {
+            sessionStorage.clear()
+            _currentSession.value = null
+            onClearLocalUserData()
+        }
+        return result
+    }
+
+    private suspend fun executeDeleteAccountRequest(accessToken: String): DeleteAccountResult =
+        withContext(Dispatchers.IO) {
+            try {
+                val request = Request.Builder()
+                    .url("${config.normalizedBaseUrl}/api/v1/account")
+                    .header("Authorization", "Bearer $accessToken")
+                    .delete()
+                    .build()
+
+                httpClient.newCall(request).execute().use { response ->
+                    when {
+                        response.isSuccessful -> DeleteAccountResult.Deleted
+                        response.code == 401 || response.code == 403 -> DeleteAccountResult.Unauthorized
+                        response.code == 408 || response.code == 429 || response.code in 500..599 ->
+                            DeleteAccountResult.NetworkError
+
+                        else -> DeleteAccountResult.Error("Falha ao excluir conta (${response.code}).")
+                    }
+                }
+            } catch (_: IOException) {
+                DeleteAccountResult.NetworkError
+            }
+        }
 
     private suspend fun executeAuthRequest(request: Request): AuthResult =
         withContext(Dispatchers.IO) {

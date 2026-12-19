@@ -132,6 +132,20 @@ class InMemoryBackendStore(
         }
     }
 
+    override fun deleteUser(userId: String) {
+        val removed = usersById.remove(userId)
+        if (removed != null) {
+            usersByEmail.remove(removed.email)
+        }
+        refreshTokens.entries.removeIf { it.value.userId == userId }
+        charactersByUser.remove(userId)
+        activitiesByUserAndClient.entries.removeIf { it.key.first == userId }
+        progressionByUser.remove(userId)
+        ledgerEntries.removeAll { it.userId == userId }
+        userQuests.entries.removeIf { it.key.first == userId }
+        userAchievements.entries.removeIf { it.key.first == userId }
+    }
+
     override fun upsertCharacter(userId: String, request: CharacterUpsertRequest): CharacterResponse {
         val trimmedName = request.name.trim()
         if (trimmedName.isEmpty() || trimmedName.length > 20) {

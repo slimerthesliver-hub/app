@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.one.app.domain.CharacterRepository
 import com.one.app.domain.activity.ActivityRepository
 import com.one.app.domain.auth.AuthRepository
+import com.one.app.domain.auth.DeleteAccountResult
 import com.one.app.domain.progression.CharacterProgression
 import com.one.app.domain.progression.ProgressionRepository
 import com.one.app.domain.sync.SyncStatus
@@ -33,6 +34,7 @@ class HomeViewModel(
 
     private val authFlow = authRepository?.currentSession ?: MutableStateFlow(null)
     private val syncFlow = syncOrchestrator?.syncState ?: MutableStateFlow(SyncUiSummary())
+    private val accountActionFlow = MutableStateFlow(AccountActionState())
     private val progressionSummaryFlow = if (progressionRepository != null) {
         combine(
             progressionRepository.observeProgression(),
@@ -70,7 +72,8 @@ class HomeViewModel(
     val uiState: StateFlow<HomeUiState> = combine(
         baseFlow,
         progressionSummaryFlow,
-    ) { base, prog ->
+        accountActionFlow,
+    ) { base, prog, accountAction ->
         val characterRecord = base.characterRecord
         if (characterRecord == null) {
             HomeUiState.Empty
@@ -83,8 +86,10 @@ class HomeViewModel(
                 completedSessions = base.completedSessions,
                 signedInEmail = base.signedInEmail,
                 isSyncing = base.syncState.isSyncing,
+                isDeletingAccount = accountAction.isDeletingAccount,
                 pendingSyncCount = pendingActivities + pendingChar,
                 syncErrorMessage = base.syncState.lastErrorMessage,
+                accountActionError = accountAction.errorMessage,
                 progression = prog.progression,
                 completedQuestsCount = prog.completedQuests,
                 totalQuestsCount = prog.totalQuests,
@@ -107,10 +112,52 @@ class HomeViewModel(
 
     fun onSignOutConfirmed(onSignedOut: () -> Unit) {
         viewModelScope.launch {
+            accountActionFlow.value = AccountActionState()
             authRepository?.signOut()
             onSignedOut()
         }
     }
+
+    fun onDeleteAccountConfirmed(onAccountDeleted: () -> Unit) {
+        val repo = authRepository ?: return
+        if (accountActionFlow.value.isDeletingAccount) return
+        viewModelScope.launch {
+            accountActionFlow.value = AccountActionState(isDeletingAccount = true)
+            when (val result = repo.deleteAccount()) {
+                DeleteAccountResult.Deleted -> {
+                    accountActionFlow.value = AccountActionState()
+                    onAccountDeleted()
+                }
+
+                DeleteAccountResult.NetworkError -> {
+                    accountActionFlow.value = AccountActionState(
+                        errorMessage = "Sem conexão no momento. Tente excluir a conta quando estiver online.",
+                    )
+                }
+
+                DeleteAccountResult.Unauthorized -> {
+                    accountActionFlow.value = AccountActionState(
+                        errorMessage = "Sessão expirada. Faça login novamente antes de excluir a conta.",
+                    )
+                }
+
+                DeleteAccountResult.NotConfigured -> {
+                    accountActionFlow.value = AccountActionState(
+                        errorMessage = "Endereço do servidor não configurado neste build.",
+                    )
+                }
+
+                is DeleteAccountResult.Error -> {
+                    accountActionFlow.value = AccountActionState(errorMessage = result.message)
+                }
+            }
+        }
+    }
+
+    private data class AccountActionState(
+        val isDeletingAccount: Boolean = false,
+        val errorMessage: String? = null,
+    )
 
     private data class BaseHomeData(
         val characterRecord: com.one.app.domain.LocalCharacterRecord?,

@@ -11,6 +11,7 @@ import com.one.app.domain.activity.TrackPoint
 import com.one.app.domain.auth.AuthRepository
 import com.one.app.domain.auth.AuthResult
 import com.one.app.domain.auth.AuthSession
+import com.one.app.domain.auth.DeleteAccountResult
 import com.one.app.domain.progression.AchievementProgress
 import com.one.app.domain.progression.ActivityProgressionOutcome
 import com.one.app.domain.progression.CharacterProgression
@@ -208,6 +209,8 @@ class FakeAuthRepository(
     var refreshedAccessToken: String? = "refreshed-token"
     var refreshCallCount = 0
     var signOutCount = 0
+    var deleteAccountCount = 0
+    var deleteAccountResult: DeleteAccountResult = DeleteAccountResult.Deleted
 
     override suspend fun signIn(email: String, password: String): AuthResult {
         if (signInResult is AuthResult.Authenticated) {
@@ -236,6 +239,14 @@ class FakeAuthRepository(
     override suspend fun signOut() {
         signOutCount++
         _currentSession.value = null
+    }
+
+    override suspend fun deleteAccount(): DeleteAccountResult {
+        deleteAccountCount++
+        if (deleteAccountResult == DeleteAccountResult.Deleted) {
+            _currentSession.value = null
+        }
+        return deleteAccountResult
     }
 }
 

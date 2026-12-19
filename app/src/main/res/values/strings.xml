@@ -104,6 +104,23 @@
     <string name="home_sign_out_dialog_title">Sair da conta?</string>
     <string name="home_sign_out_dialog_body">Ao sair, os dados salvos localmente neste aparelho serão limpos para proteger sua privacidade.</string>
     <string name="home_sign_out_dialog_confirm">Sair e limpar dados</string>
+    <string name="home_delete_account_button">Excluir conta e dados</string>
+    <string name="home_deleting_account_label">Excluindo conta…</string>
+    <string name="home_delete_account_dialog_title">Excluir conta permanentemente?</string>
+    <string name="home_delete_account_dialog_body">Esta ação é permanente e removerá sua conta, personagem, atividades, percursos GPS e progressão de XP tanto do servidor quanto deste aparelho.</string>
+    <string name="home_delete_account_dialog_confirm">Excluir permanentemente</string>
+
+    <string name="privacy_policy_button">Política de privacidade</string>
+    <string name="privacy_dialog_title">Privacidade e Dados</string>
+    <string name="privacy_dialog_close">Fechar</string>
+    <string name="privacy_section_collected_title">Dados coletados</string>
+    <string name="privacy_section_collected_body">Armazenamos seu e-mail de acesso, nome e raça do personagem, métricas de corrida e ciclismo, pontos do percurso GPS e progressão de XP/missões/conquistas.</string>
+    <string name="privacy_section_location_title">Uso da localização GPS</string>
+    <string name="privacy_section_location_body">A localização exata é coletada apenas enquanto você grava explicitamente uma corrida ou pedalada, sempre com notificação ativa na barra de status. O app não rastreia sua localização em segundo plano fora de uma atividade.</string>
+    <string name="privacy_section_security_title">Armazenamento e segurança</string>
+    <string name="privacy_section_security_body">Os treinos ficam salvos localmente no aparelho com backup automático desativado, os tokens de sessão são criptografados no Android Keystore e a versão de lançamento exige comunicação HTTPS. Mapas online usam OpenStreetMap com fallback offline.</string>
+    <string name="privacy_section_deletion_title">Seus direitos e exclusão</string>
+    <string name="privacy_section_deletion_body">Ao sair da conta, todos os dados locais do aparelho são apagados. Você também pode excluir permanentemente sua conta e todos os dados do servidor a qualquer momento pelo botão \"Excluir conta e dados\" na tela inicial.</string>
 
     <string name="auth_screen_title">Conta e Sincronização</string>
     <string name="auth_mode_sign_in">Entrar</string>

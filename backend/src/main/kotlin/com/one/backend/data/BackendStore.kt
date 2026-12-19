@@ -37,6 +37,7 @@ interface BackendStore {
     fun findRefreshToken(tokenHash: String): StoredRefreshToken?
     fun revokeRefreshToken(tokenHash: String)
     fun revokeAllRefreshTokensForUser(userId: String)
+    fun deleteUser(userId: String)
 
     fun upsertCharacter(userId: String, request: CharacterUpsertRequest): CharacterResponse
     fun getCharacter(userId: String): CharacterResponse?
