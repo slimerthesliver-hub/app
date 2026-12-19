@@ -10,6 +10,7 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.one.app.domain.Character
+import com.one.app.domain.CharacterGender
 import com.one.app.domain.CharacterRepository
 import com.one.app.domain.Race
 import com.one.app.domain.activity.ActivityRepository
@@ -148,6 +149,54 @@ class CharacterCreationFlowTest {
             .onNodeWithTag(HomeTestTags.CHARACTER_RACE)
             .assertIsDisplayed()
             .assertTextContains("Elfo", substring = true)
+    }
+
+    @Test
+    fun selectingFemaleGenderUpdatesRaceLabelAndSavesGender() {
+        val characterRepository = InMemoryCharacterRepository()
+        val activityRepository = InMemoryActivityRepository()
+        composeTestRule.setContent {
+            OneTheme {
+                AppNavHost(
+                    characterRepository = characterRepository,
+                    activityRepository = activityRepository,
+                    trackingCoordinator = ActivityTrackingCoordinator(activityRepository, NoOpWorkScheduler),
+                    trackingServiceLauncher = NoOpServiceLauncher,
+                )
+            }
+        }
+
+        composeTestRule
+            .onNodeWithTag(CharacterCreationTestTags.NAME_INPUT)
+            .performTextInput("Arwen")
+
+        composeTestRule
+            .onNodeWithTag(CharacterCreationTestTags.CREATION_LIST)
+            .performScrollToNode(hasTestTag(CharacterCreationTestTags.genderChip(CharacterGender.FEMININO)))
+        composeTestRule
+            .onNodeWithTag(CharacterCreationTestTags.genderChip(CharacterGender.FEMININO))
+            .performClick()
+
+        composeTestRule
+            .onNodeWithTag(CharacterCreationTestTags.CREATION_LIST)
+            .performScrollToNode(hasTestTag(CharacterCreationTestTags.raceCard(Race.ELFO)))
+        composeTestRule
+            .onNodeWithTag(CharacterCreationTestTags.raceCard(Race.ELFO))
+            .performClick()
+
+        composeTestRule
+            .onNodeWithTag(CharacterCreationTestTags.CONFIRM_BUTTON)
+            .performClick()
+
+        composeTestRule
+            .onNodeWithTag(HomeTestTags.CHARACTER_RACE)
+            .assertIsDisplayed()
+            .assertTextContains("Elfa", substring = true)
+
+        assertEquals(
+            Character(name = "Arwen", race = Race.ELFO, gender = CharacterGender.FEMININO),
+            characterRepository.current,
+        )
     }
 
     private class InMemoryCharacterRepository(

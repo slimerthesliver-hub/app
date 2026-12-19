@@ -170,10 +170,12 @@ class BackendApiTest {
         val putRes = http.put("/api/v1/character") {
             bearerAuth(userA.accessToken)
             contentType(ContentType.Application.Json)
-            setBody(CharacterUpsertRequest(charClientId, "Thorin", "anao", fixedNowMillis))
+            setBody(CharacterUpsertRequest(charClientId, "Freya", "anao", fixedNowMillis, genderKey = "feminino"))
         }
         assertEquals(HttpStatusCode.OK, putRes.status)
-        assertEquals("Thorin", putRes.body<CharacterResponse>().name)
+        val savedChar = putRes.body<CharacterResponse>()
+        assertEquals("Freya", savedChar.name)
+        assertEquals("feminino", savedChar.genderKey)
 
         // User B must not see User A's character
         assertEquals(

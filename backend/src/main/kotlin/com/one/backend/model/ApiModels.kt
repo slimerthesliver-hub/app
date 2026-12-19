@@ -39,6 +39,7 @@ data class CharacterUpsertRequest(
     val name: String,
     val raceKey: String,
     val updatedAtMillis: Long,
+    val genderKey: String = "masculino",
 )
 
 @Serializable
@@ -48,6 +49,7 @@ data class CharacterResponse(
     val name: String,
     val raceKey: String,
     val updatedAtMillis: Long,
+    val genderKey: String = "masculino",
 )
 
 @Serializable

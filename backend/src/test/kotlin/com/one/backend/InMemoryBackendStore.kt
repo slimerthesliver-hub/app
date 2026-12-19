@@ -154,12 +154,17 @@ class InMemoryBackendStore(
         if (request.raceKey !in setOf("anao", "elfo", "orc", "humano")) {
             throw BadRequestException("invalid_race", "Raça inválida.")
         }
+        val normalizedGender = request.genderKey.trim().lowercase().ifEmpty { "masculino" }
+        if (normalizedGender !in setOf("masculino", "feminino")) {
+            throw BadRequestException("invalid_gender", "Gênero inválido.")
+        }
         val saved = CharacterResponse(
             clientId = request.clientId,
             userId = userId,
             name = trimmedName,
             raceKey = request.raceKey,
             updatedAtMillis = request.updatedAtMillis.takeIf { it > 0L } ?: clockMillis(),
+            genderKey = normalizedGender,
         )
         charactersByUser[userId] = saved
         return saved

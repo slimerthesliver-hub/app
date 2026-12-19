@@ -1,5 +1,6 @@
 package com.one.app.ui.creation
 
+import com.one.app.domain.CharacterGender
 import com.one.app.domain.Race
 
 enum class CharacterNameError {
@@ -13,6 +14,7 @@ enum class CharacterNameError {
  */
 data class CharacterCreationUiState(
     val name: String = "",
+    val selectedGender: CharacterGender = CharacterGender.MASCULINO,
     val selectedRace: Race? = null,
     val nameError: CharacterNameError? = null,
     val raceError: Boolean = false,

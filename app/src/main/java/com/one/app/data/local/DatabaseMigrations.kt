@@ -154,4 +154,10 @@ object DatabaseMigrations {
             )
         }
     }
+
+    val MIGRATION_5_6: Migration = object : Migration(5, 6) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE `characters` ADD COLUMN `genderKey` TEXT NOT NULL DEFAULT 'masculino'")
+        }
+    }
 }

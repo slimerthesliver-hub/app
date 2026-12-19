@@ -10,6 +10,7 @@ import com.one.app.data.repository.RoomActivityRepository
 import com.one.app.data.repository.RoomCharacterRepository
 import com.one.app.data.repository.RoomProgressionRepository
 import com.one.app.domain.Character
+import com.one.app.domain.CharacterGender
 import com.one.app.domain.Race
 import com.one.app.domain.activity.ActivitySession
 import com.one.app.domain.activity.ActivityStateMachine
@@ -56,12 +57,13 @@ class AppDatabaseMigrationTest {
 
         helper.runMigrationsAndValidate(
             dbName,
-            5,
+            6,
             true,
             DatabaseMigrations.MIGRATION_1_2,
             DatabaseMigrations.MIGRATION_2_3,
             DatabaseMigrations.MIGRATION_3_4,
             DatabaseMigrations.MIGRATION_4_5,
+            DatabaseMigrations.MIGRATION_5_6,
         ).close()
 
         val context = ApplicationProvider.getApplicationContext<Context>()
@@ -71,6 +73,7 @@ class AppDatabaseMigrationTest {
                 DatabaseMigrations.MIGRATION_2_3,
                 DatabaseMigrations.MIGRATION_3_4,
                 DatabaseMigrations.MIGRATION_4_5,
+                DatabaseMigrations.MIGRATION_5_6,
             )
             .allowMainThreadQueries()
             .build()
@@ -129,9 +132,10 @@ class AppDatabaseMigrationTest {
 
         helper.runMigrationsAndValidate(
             dbName,
-            5,
+            6,
             true,
             DatabaseMigrations.MIGRATION_4_5,
+            DatabaseMigrations.MIGRATION_5_6,
         ).close()
 
         val context = ApplicationProvider.getApplicationContext<Context>()
@@ -141,6 +145,7 @@ class AppDatabaseMigrationTest {
                 DatabaseMigrations.MIGRATION_2_3,
                 DatabaseMigrations.MIGRATION_3_4,
                 DatabaseMigrations.MIGRATION_4_5,
+                DatabaseMigrations.MIGRATION_5_6,
             )
             .allowMainThreadQueries()
             .build()
@@ -171,6 +176,51 @@ class AppDatabaseMigrationTest {
             assertEquals(155, progRepo.getProgression().totalXp)
             assertEquals(1, progRepo.observeQuests().first().size)
             assertTrue(progRepo.observeAchievements().first().first().isUnlocked)
+        } finally {
+            migratedDb.close()
+            context.deleteDatabase(dbName)
+        }
+    }
+
+    @Test
+    fun migrate5To6PreservesExistingCharacterWithDefaultGenderAndSavesFemale() = runTest {
+        val dbName = "migration-test-5-6.db"
+        helper.createDatabase(dbName, 5).apply {
+            execSQL(
+                """
+                INSERT INTO characters (id, name, raceKey, createdAtEpochMillis, clientId, userId, syncStatusKey, updatedAtMillis)
+                VALUES (1, 'Leonardo', 'elfo', 1700000000000, 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', 'user-1', 'synced', 1700000000000)
+                """.trimIndent(),
+            )
+            close()
+        }
+
+        helper.runMigrationsAndValidate(
+            dbName,
+            6,
+            true,
+            DatabaseMigrations.MIGRATION_5_6,
+        ).close()
+
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val migratedDb = Room.databaseBuilder(context, AppDatabase::class.java, dbName)
+            .addMigrations(DatabaseMigrations.MIGRATION_5_6)
+            .allowMainThreadQueries()
+            .build()
+
+        try {
+            val characterRepo = RoomCharacterRepository(migratedDb.characterDao())
+            assertEquals(
+                Character(name = "Leonardo", race = Race.ELFO, gender = CharacterGender.MASCULINO),
+                characterRepo.getCharacter(),
+            )
+            characterRepo.saveCharacter(
+                Character(name = "Arwen", race = Race.ELFO, gender = CharacterGender.FEMININO),
+            )
+            assertEquals(
+                Character(name = "Arwen", race = Race.ELFO, gender = CharacterGender.FEMININO),
+                characterRepo.getCharacter(),
+            )
         } finally {
             migratedDb.close()
             context.deleteDatabase(dbName)

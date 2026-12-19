@@ -185,18 +185,23 @@ class PostgresBackendStore(
         if (request.raceKey !in setOf("anao", "elfo", "orc", "humano")) {
             throw BadRequestException("invalid_race", "Raça inválida.")
         }
+        val normalizedGender = request.genderKey.trim().lowercase().ifEmpty { "masculino" }
+        if (normalizedGender !in setOf("masculino", "feminino")) {
+            throw BadRequestException("invalid_gender", "Gênero inválido.")
+        }
         val clientUuid = parseUuidOrThrow(request.clientId, "clientId")
         val now = clockMillis()
 
         dataSource.connection.use { conn ->
             val sql = """
-                INSERT INTO characters (id, user_id, client_id, name, race_key, updated_at)
-                VALUES (?::uuid, ?::uuid, ?::uuid, ?, ?, ?)
+                INSERT INTO characters (id, user_id, client_id, name, race_key, gender_key, updated_at)
+                VALUES (?::uuid, ?::uuid, ?::uuid, ?, ?, ?, ?)
                 ON CONFLICT (user_id) DO UPDATE SET
                     name = EXCLUDED.name,
                     race_key = EXCLUDED.race_key,
+                    gender_key = EXCLUDED.gender_key,
                     updated_at = EXCLUDED.updated_at
-                RETURNING client_id::text, user_id::text, name, race_key, updated_at
+                RETURNING client_id::text, user_id::text, name, race_key, gender_key, updated_at
             """.trimIndent()
             conn.prepareStatement(sql).use { ps ->
                 ps.setString(1, UUID.randomUUID().toString())
@@ -204,7 +209,8 @@ class PostgresBackendStore(
                 ps.setString(3, clientUuid.toString())
                 ps.setString(4, trimmedName)
                 ps.setString(5, request.raceKey)
-                ps.setTimestamp(6, Timestamp(if (request.updatedAtMillis > 0L) request.updatedAtMillis else now))
+                ps.setString(6, normalizedGender)
+                ps.setTimestamp(7, Timestamp(if (request.updatedAtMillis > 0L) request.updatedAtMillis else now))
                 ps.executeQuery().use { rs ->
                     rs.next()
                     return CharacterResponse(
@@ -212,7 +218,8 @@ class PostgresBackendStore(
                         userId = rs.getString(2),
                         name = rs.getString(3),
                         raceKey = rs.getString(4),
-                        updatedAtMillis = rs.getTimestamp(5).time,
+                        genderKey = rs.getString(5),
+                        updatedAtMillis = rs.getTimestamp(6).time,
                     )
                 }
             }
@@ -222,7 +229,7 @@ class PostgresBackendStore(
     override fun getCharacter(userId: String): CharacterResponse? {
         dataSource.connection.use { conn ->
             conn.prepareStatement(
-                "SELECT client_id::text, user_id::text, name, race_key, updated_at FROM characters WHERE user_id = ?::uuid LIMIT 1",
+                "SELECT client_id::text, user_id::text, name, race_key, gender_key, updated_at FROM characters WHERE user_id = ?::uuid LIMIT 1",
             ).use { ps ->
                 ps.setString(1, userId)
                 ps.executeQuery().use { rs ->
@@ -232,7 +239,8 @@ class PostgresBackendStore(
                         userId = rs.getString(2),
                         name = rs.getString(3),
                         raceKey = rs.getString(4),
-                        updatedAtMillis = rs.getTimestamp(5).time,
+                        genderKey = rs.getString(5),
+                        updatedAtMillis = rs.getTimestamp(6).time,
                     )
                 }
             }

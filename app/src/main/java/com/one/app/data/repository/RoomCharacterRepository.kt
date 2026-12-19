@@ -3,6 +3,7 @@ package com.one.app.data.repository
 import com.one.app.data.local.CharacterDao
 import com.one.app.data.local.CharacterEntity
 import com.one.app.domain.Character
+import com.one.app.domain.CharacterGender
 import com.one.app.domain.CharacterRepository
 import com.one.app.domain.LocalCharacterRecord
 import com.one.app.domain.Race
@@ -40,6 +41,7 @@ class RoomCharacterRepository(
                 userId = existing?.userId,
                 syncStatusKey = SyncStatus.PENDING.storageKey,
                 updatedAtMillis = now,
+                genderKey = character.gender.storageKey,
             ),
         )
     }
@@ -63,6 +65,7 @@ class RoomCharacterRepository(
                 userId = record.userId,
                 syncStatusKey = record.syncStatus.storageKey,
                 updatedAtMillis = now,
+                genderKey = record.character.gender.storageKey,
             ),
         )
     }
@@ -83,6 +86,7 @@ class RoomCharacterRepository(
         Character(
             name = name,
             race = Race.fromStorageKey(raceKey),
+            gender = CharacterGender.fromStorageKey(genderKey),
         )
 
     private fun CharacterEntity.toRecord(): LocalCharacterRecord =

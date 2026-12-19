@@ -24,6 +24,7 @@ data class RemoteCharacterDto(
     val name: String,
     val raceKey: String,
     val updatedAtMillis: Long,
+    val genderKey: String = "masculino",
 )
 
 data class RemoteActivityBundle(

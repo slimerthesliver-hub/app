@@ -1,6 +1,7 @@
 package com.one.app.sync
 
 import com.one.app.domain.Character
+import com.one.app.domain.CharacterGender
 import com.one.app.domain.CharacterRepository
 import com.one.app.domain.LocalCharacterRecord
 import com.one.app.domain.Race
@@ -308,9 +309,10 @@ class SyncOrchestrator(
         if (remoteCharacter != null) {
             val race = runCatching { Race.fromStorageKey(remoteCharacter.raceKey) }.getOrNull()
                 ?: return CharacterStepResult.PERMANENT_FAILURE
+            val gender = CharacterGender.fromStorageKey(remoteCharacter.genderKey)
             characterRepository.upsertCharacterRecord(
                 LocalCharacterRecord(
-                    character = Character(name = remoteCharacter.name, race = race),
+                    character = Character(name = remoteCharacter.name, race = race, gender = gender),
                     clientId = remoteCharacter.clientId,
                     userId = remoteCharacter.userId,
                     syncStatus = SyncStatus.SYNCED,

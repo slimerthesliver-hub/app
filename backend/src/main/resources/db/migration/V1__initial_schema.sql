@@ -24,11 +24,16 @@ CREATE TABLE IF NOT EXISTS characters (
     client_id uuid NOT NULL,
     name text NOT NULL CHECK (char_length(btrim(name)) BETWEEN 1 AND 20),
     race_key text NOT NULL CHECK (race_key IN ('anao', 'elfo', 'orc', 'humano')),
+    gender_key text NOT NULL DEFAULT 'masculino' CHECK (gender_key IN ('masculino', 'feminino')),
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now(),
     CONSTRAINT characters_user_id_unique UNIQUE (user_id),
     CONSTRAINT characters_user_client_unique UNIQUE (user_id, client_id)
 );
+
+ALTER TABLE characters
+    ADD COLUMN IF NOT EXISTS gender_key text NOT NULL DEFAULT 'masculino'
+    CHECK (gender_key IN ('masculino', 'feminino'));
 
 CREATE TABLE IF NOT EXISTS activities (
     id uuid PRIMARY KEY,

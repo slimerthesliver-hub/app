@@ -30,6 +30,13 @@ enum class Race(
         description = "Vive pouco e por isso tenta tudo. Sem habilidade natural que se destaque, compensa com adaptação: aprende qualquer ofício, negocia com qualquer povo e prospera onde anão, elfo e orc desistiriam. Funda cidades, quebra acordos antigos, inventa máquinas e esquece lendas. É a raça que mais muda o mundo, para o bem e para o mal. O preço é a pressa — decisões tomadas em uma vida curta raramente consideram as consequências da próxima geração.",
     );
 
+    fun displayNameFor(gender: CharacterGender): String = when (this) {
+        ANAO -> if (gender == CharacterGender.FEMININO) "Anã" else "Anão"
+        ELFO -> if (gender == CharacterGender.FEMININO) "Elfa" else "Elfo"
+        ORC -> "Orc"
+        HUMANO -> if (gender == CharacterGender.FEMININO) "Humana" else "Humano"
+    }
+
     companion object {
         fun fromStorageKey(key: String): Race =
             entries.firstOrNull { it.storageKey == key }

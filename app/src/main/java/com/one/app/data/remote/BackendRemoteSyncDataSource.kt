@@ -55,6 +55,7 @@ class BackendRemoteSyncDataSource(
                 clientId = record.clientId,
                 name = record.character.name,
                 raceKey = record.character.race.storageKey,
+                genderKey = record.character.gender.storageKey,
                 updatedAtMillis = record.updatedAtMillis.takeIf { it > 0L } ?: System.currentTimeMillis(),
             ),
         )
@@ -259,6 +260,7 @@ class BackendRemoteSyncDataSource(
         val clientId: String,
         val name: String,
         val raceKey: String,
+        val genderKey: String = "masculino",
         val updatedAtMillis: Long,
     )
 
@@ -268,6 +270,7 @@ class BackendRemoteSyncDataSource(
         val userId: String,
         val name: String,
         val raceKey: String,
+        val genderKey: String = "masculino",
         val updatedAtMillis: Long,
     ) {
         fun toDto() = RemoteCharacterDto(
@@ -276,6 +279,7 @@ class BackendRemoteSyncDataSource(
             name = name,
             raceKey = raceKey,
             updatedAtMillis = updatedAtMillis,
+            genderKey = genderKey,
         )
     }
 

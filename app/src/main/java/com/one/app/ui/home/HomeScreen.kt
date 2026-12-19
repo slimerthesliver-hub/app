@@ -1,5 +1,7 @@
 package com.one.app.ui.home
 
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,7 +32,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
@@ -51,6 +57,7 @@ import com.one.app.domain.sync.SyncStatus
 import com.one.app.sync.SyncOrchestrator
 import com.one.app.tracking.ActivityWorkScheduler
 import com.one.app.ui.activity.ActivityFormatters
+import com.one.app.ui.character.illustrationRes
 import com.one.app.ui.privacy.PrivacyPolicyDialog
 import com.one.app.ui.theme.OneTheme
 
@@ -261,7 +268,8 @@ fun HomeScreen(
                             Text(
                                 text = stringResource(
                                     R.string.home_race_label,
-                                    character.race.displayName,
+                                    character.race.displayNameFor(character.gender),
+                                    character.gender.displayName,
                                 ),
                                 style = MaterialTheme.typography.titleMedium,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -499,21 +507,47 @@ fun HomeScreen(
                         }
                     }
 
-                    OutlinedCard(modifier = Modifier.fillMaxWidth()) {
-                        Column(
-                            modifier = Modifier.padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Text(
-                                text = stringResource(R.string.home_lore_title),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold,
+                    OutlinedCard(
+                        colors = CardDefaults.outlinedCardColors(containerColor = Color.Transparent),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Box(modifier = Modifier.fillMaxWidth()) {
+                            Image(
+                                painter = painterResource(id = character.race.illustrationRes(character.gender)),
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.matchParentSize(),
                             )
-                            Text(
-                                text = character.race.description,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            Box(
+                                modifier = Modifier
+                                    .matchParentSize()
+                                    .background(
+                                        Brush.verticalGradient(
+                                            colors = listOf(
+                                                Color.Black.copy(alpha = 0.55f),
+                                                Color.Black.copy(alpha = 0.78f),
+                                            ),
+                                        ),
+                                    ),
                             )
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.home_lore_title),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Color.White,
+                                )
+                                Text(
+                                    text = character.race.description,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = Color.White.copy(alpha = 0.92f),
+                                )
+                            }
                         }
                     }
                 }

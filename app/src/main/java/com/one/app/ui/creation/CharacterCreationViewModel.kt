@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.one.app.domain.Character
+import com.one.app.domain.CharacterGender
 import com.one.app.domain.CharacterNameValidationResult
 import com.one.app.domain.CharacterNameValidator
 import com.one.app.domain.CharacterRepository
@@ -41,6 +42,15 @@ class CharacterCreationViewModel(
             current.copy(
                 name = newName,
                 nameError = inlineError,
+                saveError = false,
+            )
+        }
+    }
+
+    fun onGenderSelected(gender: CharacterGender) {
+        _uiState.update { current ->
+            current.copy(
+                selectedGender = gender,
                 saveError = false,
             )
         }
@@ -90,6 +100,7 @@ class CharacterCreationViewModel(
                     Character(
                         name = validName,
                         race = selectedRace,
+                        gender = currentState.selectedGender,
                     ),
                 )
             }.onSuccess {

@@ -1,7 +1,10 @@
 package com.one.app.ui.creation
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -22,10 +25,12 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -35,7 +40,11 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -44,9 +53,11 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.one.app.R
+import com.one.app.domain.CharacterGender
 import com.one.app.domain.CharacterNameValidator
 import com.one.app.domain.CharacterRepository
 import com.one.app.domain.Race
+import com.one.app.ui.character.illustrationRes
 import com.one.app.ui.theme.OneTheme
 
 object CharacterCreationTestTags {
@@ -57,6 +68,7 @@ object CharacterCreationTestTags {
     const val SAVE_ERROR = "character_save_error"
     const val CONFIRM_BUTTON = "confirm_character_button"
 
+    fun genderChip(gender: CharacterGender): String = "gender_chip_${gender.storageKey}"
     fun raceCard(race: Race): String = "race_card_${race.storageKey}"
 }
 
@@ -83,6 +95,7 @@ fun CharacterCreationRoute(
     CharacterCreationScreen(
         uiState = uiState,
         onNameChange = viewModel::onNameChange,
+        onGenderSelected = viewModel::onGenderSelected,
         onRaceSelected = viewModel::onRaceSelected,
         onConfirmClick = viewModel::onConfirmClick,
         onOpenAuth = onOpenAuth,
@@ -97,6 +110,7 @@ fun CharacterCreationScreen(
     onNameChange: (String) -> Unit,
     onRaceSelected: (Race) -> Unit,
     onConfirmClick: () -> Unit,
+    onGenderSelected: (CharacterGender) -> Unit = {},
     onOpenAuth: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
@@ -191,6 +205,31 @@ fun CharacterCreationScreen(
             item {
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
+                    text = stringResource(R.string.creation_gender_section_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    CharacterGender.entries.forEach { gender ->
+                        FilterChip(
+                            selected = uiState.selectedGender == gender,
+                            onClick = { onGenderSelected(gender) },
+                            enabled = !uiState.isSaving,
+                            label = { Text(text = gender.displayName) },
+                            modifier = Modifier.testTag(CharacterCreationTestTags.genderChip(gender)),
+                        )
+                    }
+                }
+            }
+
+            item {
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
                     text = stringResource(R.string.creation_race_section_title),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
@@ -213,6 +252,7 @@ fun CharacterCreationScreen(
             ) { race ->
                 RaceOptionCard(
                     race = race,
+                    gender = uiState.selectedGender,
                     selected = uiState.selectedRace == race,
                     enabled = !uiState.isSaving,
                     onSelect = { onRaceSelected(race) },
@@ -273,6 +313,7 @@ private fun CharacterNameField(
 @Composable
 private fun RaceOptionCard(
     race: Race,
+    gender: CharacterGender,
     selected: Boolean,
     enabled: Boolean,
     onSelect: () -> Unit,
@@ -282,18 +323,13 @@ private fun RaceOptionCard(
     } else {
         MaterialTheme.colorScheme.outlineVariant
     }
-    val containerColor = if (selected) {
-        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
-    } else {
-        MaterialTheme.colorScheme.surface
-    }
 
     OutlinedCard(
         border = BorderStroke(
-            width = if (selected) 2.dp else 1.dp,
+            width = if (selected) 2.5.dp else 1.dp,
             color = borderColor,
         ),
-        colors = CardDefaults.outlinedCardColors(containerColor = containerColor),
+        colors = CardDefaults.outlinedCardColors(containerColor = Color.Transparent),
         modifier = Modifier
             .fillMaxWidth()
             .selectable(
@@ -304,46 +340,71 @@ private fun RaceOptionCard(
             )
             .testTag(CharacterCreationTestTags.raceCard(race)),
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+        Box(modifier = Modifier.fillMaxWidth()) {
+            Image(
+                painter = painterResource(id = race.illustrationRes(gender)),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.matchParentSize(),
+            )
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                Color.Black.copy(alpha = if (selected) 0.50f else 0.58f),
+                                Color.Black.copy(alpha = if (selected) 0.74f else 0.80f),
+                            ),
+                        ),
+                    ),
+            )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Row(
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    RadioButton(
-                        selected = selected,
-                        onClick = null,
-                        enabled = enabled,
-                    )
-                    Text(
-                        text = race.displayName,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
-                if (selected) {
-                    Badge {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        RadioButton(
+                            selected = selected,
+                            onClick = null,
+                            enabled = enabled,
+                            colors = RadioButtonDefaults.colors(
+                                selectedColor = MaterialTheme.colorScheme.primaryContainer,
+                                unselectedColor = Color.White.copy(alpha = 0.85f),
+                            ),
+                        )
                         Text(
-                            text = stringResource(R.string.creation_race_selected_badge),
-                            modifier = Modifier.padding(horizontal = 4.dp),
+                            text = race.displayNameFor(gender),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
                         )
                     }
+                    if (selected) {
+                        Badge {
+                            Text(
+                                text = stringResource(R.string.creation_race_selected_badge),
+                                modifier = Modifier.padding(horizontal = 4.dp),
+                            )
+                        }
+                    }
                 }
+                Text(
+                    text = race.description,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Color.White.copy(alpha = 0.92f),
+                )
             }
-            Text(
-                text = race.description,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
         }
     }
 }
