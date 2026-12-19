@@ -83,6 +83,9 @@
     <string name="activity_map_attribution">© OpenStreetMap contributors</string>
     <string name="activity_map_marker_start">Início</string>
     <string name="activity_map_marker_end">Fim</string>
+    <string name="activity_map_expand_hint">Tela cheia</string>
+    <string name="activity_map_fullscreen_title">Percurso em tela cheia</string>
+    <string name="activity_map_fullscreen_close">Fechar</string>
     <string name="home_recent_activity_tap_hint">Toque para ver resumo e percurso</string>
 
     <string name="creation_already_have_account">Já tem conta? Entrar e restaurar</string>

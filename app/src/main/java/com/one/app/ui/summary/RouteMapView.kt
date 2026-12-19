@@ -6,6 +6,7 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,9 +15,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
@@ -34,6 +39,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -60,6 +67,7 @@ fun RouteMapView(
     route: ActivityRoute,
     isOnline: Boolean,
     modifier: Modifier = Modifier,
+    onExpandClick: (() -> Unit)? = null,
 ) {
     if (route.isEmpty) {
         Box(
@@ -85,22 +93,50 @@ fun RouteMapView(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        if (isOnline) {
-            OsmRouteMap(
-                route = route,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(240.dp)
-                    .clip(RoundedCornerShape(12.dp)),
-            )
-        } else {
-            OfflineVectorRouteCanvas(
-                route = route,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(240.dp)
-                    .clip(RoundedCornerShape(12.dp)),
-            )
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(240.dp)
+                .clip(RoundedCornerShape(12.dp)),
+        ) {
+            if (isOnline) {
+                OsmRouteMap(
+                    route = route,
+                    interactive = onExpandClick == null,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                OfflineVectorRouteCanvas(
+                    route = route,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+
+            if (onExpandClick != null) {
+                // Sobreposicao clicavel garante que tocar em qualquer ponto do preview abra o mapa em tela cheia
+                // sem conflito com gestos internos do MapView ou rolagem vertical do resumo.
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clickable(onClick = onExpandClick)
+                        .testTag(ActivitySummaryTestTags.MAP_EXPAND_BUTTON),
+                ) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(8.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.activity_map_expand_hint),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        )
+                    }
+                }
+            }
         }
 
         if (route.isSinglePoint) {
@@ -114,9 +150,67 @@ fun RouteMapView(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun FullScreenRouteMapDialog(
+    route: ActivityRoute,
+    isOnline: Boolean,
+    onDismiss: () -> Unit,
+) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            dismissOnBackPress = true,
+            dismissOnClickOutside = false,
+        ),
+    ) {
+        Scaffold(
+            modifier = Modifier
+                .fillMaxSize()
+                .testTag(ActivitySummaryTestTags.MAP_FULLSCREEN_DIALOG),
+            topBar = {
+                TopAppBar(
+                    title = {
+                        Text(text = stringResource(R.string.activity_map_fullscreen_title))
+                    },
+                    actions = {
+                        TextButton(
+                            onClick = onDismiss,
+                            modifier = Modifier.testTag(ActivitySummaryTestTags.MAP_FULLSCREEN_CLOSE),
+                        ) {
+                            Text(text = stringResource(R.string.activity_map_fullscreen_close))
+                        }
+                    },
+                )
+            },
+        ) { innerPadding ->
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding),
+            ) {
+                if (isOnline) {
+                    OsmRouteMap(
+                        route = route,
+                        interactive = true,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                } else {
+                    OfflineVectorRouteCanvas(
+                        route = route,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun OsmRouteMap(
     route: ActivityRoute,
+    interactive: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -124,11 +218,16 @@ private fun OsmRouteMap(
     val startLabel = stringResource(R.string.activity_map_marker_start)
     val endLabel = stringResource(R.string.activity_map_marker_end)
 
-    val mapView = remember(context) {
+    val mapView = remember(context, interactive) {
         configureOsmdroid(context)
         MapView(context).apply {
             setTileSource(TileSourceFactory.MAPNIK)
-            setMultiTouchControls(true)
+            setMultiTouchControls(interactive)
+            isClickable = interactive
+            isFocusable = interactive
+            if (!interactive) {
+                setOnTouchListener { _, _ -> true }
+            }
         }
     }
 

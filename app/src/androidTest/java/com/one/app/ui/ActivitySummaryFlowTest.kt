@@ -184,4 +184,44 @@ class ActivitySummaryFlowTest {
         composeTestRule.onNodeWithTag(ActivitySummaryTestTags.PACE).assertIsDisplayed()
         composeTestRule.onNodeWithTag(ActivitySummaryTestTags.MAP_OFFLINE_CANVAS).performScrollTo().assertIsDisplayed()
     }
+
+    @Test
+    fun tappingRouteMapOpensAndClosesFullScreenViewer() {
+        val examplePoints = listOf(
+            TrackPoint(1L, 1L, segmentIndex = 0, latitude = 0.0, longitude = 0.0, timestampMillis = 0L, accuracyMeters = 5f, speedMetersPerSecond = 3.0f),
+            TrackPoint(2L, 1L, segmentIndex = 0, latitude = 0.001, longitude = 0.001, timestampMillis = 50_000L, accuracyMeters = 5f, speedMetersPerSecond = 3.5f),
+        )
+        val computed = ActivitySummaryCalculator.computeMetrics(ActivityType.CYCLING, 50_000L, examplePoints)
+        val session = ActivitySession(
+            id = 1L,
+            type = ActivityType.CYCLING,
+            status = ActivityStatus.COMPLETED,
+            startedAtMillis = 0L,
+            endedAtMillis = 50_000L,
+            activeDurationMillis = 50_000L,
+            totalDistanceMeters = computed.totalDistanceMeters,
+            averageSpeedMps = computed.averageSpeedMps,
+            maxSpeedMps = computed.maxSpeedMps,
+            validPointCount = computed.validPointCount,
+        )
+        val route = ActivitySummaryCalculator.buildRoute(ActivityType.CYCLING, examplePoints)
+
+        composeTestRule.setContent {
+            OneTheme {
+                ActivitySummaryScreen(
+                    uiState = ActivitySummaryUiState.Loaded(session = session, route = route),
+                    isOnline = false,
+                    onReturnHomeClick = {},
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithTag(ActivitySummaryTestTags.MAP_EXPAND_BUTTON)
+            .performScrollTo()
+            .performClick()
+
+        composeTestRule.onNodeWithTag(ActivitySummaryTestTags.MAP_FULLSCREEN_DIALOG).assertIsDisplayed()
+        composeTestRule.onNodeWithTag(ActivitySummaryTestTags.MAP_FULLSCREEN_CLOSE).performClick()
+        composeTestRule.onNodeWithTag(ActivitySummaryTestTags.MAP_FULLSCREEN_DIALOG).assertDoesNotExist()
+    }
 }

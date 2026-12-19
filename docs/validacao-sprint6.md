@@ -35,16 +35,16 @@ Este documento concentra o roteiro de testes em **aparelhos Android reais**, o r
 
 | # | Modelo | Fabricante | Versão do Android | Build (`debug`/`release`) | Data |
 |---|---|---|---|---|---|
-| 1 | *(preencher)* | *(preencher)* | *(preencher)* | *(preencher)* | *(preencher)* |
+| 1 | POCO F2 Pro | Xiaomi / POCO | MIUI (Android físico) | `debug` (rede Wi-Fi local `192.168.1.8:8080`) | 2026-12-19 |
 
 ---
 
 ## 3. Checklist Ponta a Ponta em Aparelho Real
 
 ### A. Personagem e Onboarding
-- [ ] Instalação limpa abre criação de personagem sem crash.
+- [x] Instalação limpa abre criação de personagem sem crash *(POCO F2 Pro — `app-debug.apk`)*.
 - [ ] Validação de nome vazio, limite de 20 caracteres e quebra de linha funciona.
-- [ ] Personagem (`Anão`, `Elfo`, `Orc` ou `Humano`) persiste após fechar e reabrir o app.
+- [x] Personagem (`Anão`, `Elfo`, `Orc` ou `Humano`) persiste após fechar e reabrir o app *(POCO F2 Pro — personagem `Leonardo`, raça `elfo`, sincronizado no PostgreSQL 18.4)*.
 - [ ] "Já tem conta? Entrar e restaurar" restaura personagem, treinos e XP do servidor.
 
 ### B. Permissões e Interrupções
@@ -60,8 +60,8 @@ Este documento concentra o roteiro de testes em **aparelhos Android reais**, o r
 - [ ] Resumo exibe distância coerente, duração líquida, velocidades média/máxima, pace (>= 50 m) e percurso no mapa com Início/Fim.
 
 ### D. Ciclismo ao Ar Livre
-- [ ] Pedalada >= 10 min -> percurso contínuo sem descarte indevido de pontos válidos.
-- [ ] Resumo exibe métricas corretas e **não** exibe pace de corrida.
+- [x] Pedalada real ao ar livre gravada no POCO F2 Pro (`4m 11s`, `1,40 km`, `113` pontos GPS válidos) -> percurso contínuo exibido corretamente no mapa e resumo *(ainda pendente testar pedalada longa >= 10 min com pausa e modo avião)*.
+- [x] Resumo exibe métricas corretas e **não** exibe pace de corrida *(validado no POCO F2 Pro)*.
 - [ ] Abrir resumo em **Modo Avião** -> fallback offline (`Canvas`) exibe percurso sem crash.
 
 ### E. Offline, Sincronização e Privacidade
@@ -71,18 +71,18 @@ Este documento concentra o roteiro de testes em **aparelhos Android reais**, o r
 - [ ] Botão **Excluir conta e dados** exige confirmação, remove conta/treinos do PostgreSQL e limpa o aparelho.
 
 ### F. Progressão (XP, Níveis, Missões e Conquistas)
-- [ ] Atividade elegível concede XP validado pelo servidor e atualiza barra de nível na Home.
+- [x] Atividade elegível concede XP validado pelo servidor e atualiza barra de nível na Home *(POCO F2 Pro: ciclismo 4m11s / 1,40 km -> `+44 XP` atividade + `+30 XP` conquista `Primeira Pedalada` = `74 XP`, Nível 1)*.
 - [ ] Reenvio/ressincronização não duplica XP.
-- [ ] Atividade curta (< 3 min) fica salva com `0 XP` e justificativa clara.
-- [ ] Missões semanais e conquistas (`first_run` / `first_ride`) atualizam após sync.
+- [x] Atividade curta (< 3 min) fica salva com `0 XP` e justificativa clara *(POCO F2 Pro: 2 atividades curtas gravadas e marcadas como `TOO_SHORT` / `0 XP` no PostgreSQL 18.4)*.
+- [x] Missões semanais e conquistas (`first_ride`) atualizam após sync *(validado no POCO F2 Pro)*.
 
 ---
 
-## 4. Registro de Falhas Encontradas
+## 4. Registro de Falhas e Melhorias Encontradas
 
 | ID | Prioridade (`P0`/`P1`/`P2`/`P3`) | Tela/Fluxo | Descrição e Passos para Reproduzir | Status |
 |---|---|---|---|---|
-| *(nenhuma registrada ainda)* | — | — | — | — |
+| UX-01 | P2 (Melhoria de usabilidade) | Resumo / Mapa | Ao tocar no mapa do resumo no POCO F2 Pro, abrir visualização em tela cheia com zoom/arrasto para facilitar leitura do percurso. | Implementado (`FullScreenRouteMapDialog`) — aguardando reteste no aparelho |
 
 ---
 

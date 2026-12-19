@@ -21,7 +21,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -53,6 +56,9 @@ object ActivitySummaryTestTags {
     const val MAP_OFFLINE_BADGE = "summary_map_offline_badge"
     const val MAP_EMPTY_STATE = "summary_map_empty"
     const val MAP_SINGLE_POINT_LABEL = "summary_map_single_point"
+    const val MAP_EXPAND_BUTTON = "summary_map_expand_button"
+    const val MAP_FULLSCREEN_DIALOG = "summary_map_fullscreen_dialog"
+    const val MAP_FULLSCREEN_CLOSE = "summary_map_fullscreen_close"
     const val BACK_HOME_BUTTON = "summary_back_home_button"
 }
 
@@ -139,6 +145,16 @@ fun ActivitySummaryScreen(
 
             is ActivitySummaryUiState.Loaded -> {
                 val session = uiState.session
+                var showFullScreenMap by rememberSaveable { mutableStateOf(false) }
+
+                if (showFullScreenMap && !uiState.route.isEmpty) {
+                    FullScreenRouteMapDialog(
+                        route = uiState.route,
+                        isOnline = isOnline,
+                        onDismiss = { showFullScreenMap = false },
+                    )
+                }
+
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
@@ -246,6 +262,11 @@ fun ActivitySummaryScreen(
                             RouteMapView(
                                 route = uiState.route,
                                 isOnline = isOnline,
+                                onExpandClick = if (!uiState.route.isEmpty) {
+                                    { showFullScreenMap = true }
+                                } else {
+                                    null
+                                },
                             )
                         }
                     }
