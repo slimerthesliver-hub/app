@@ -158,6 +158,49 @@
     <string name="home_progression_card_summary">Missões: %1$d/%2$d • Conquistas: %3$d/%4$d</string>
     <string name="home_progression_open_button">Ver missões e conquistas</string>
 
+    <string name="home_kingdoms_card_title">Reinos e Disputas de Rota</string>
+    <string name="home_kingdoms_card_body">Crie rotas para desafiar outros jogadores pelo melhor tempo (Top 15) e ganhe XP semanal pelos reinos sob seu domínio.</string>
+    <string name="home_kingdoms_open_button">Explorar Reinos</string>
+
+    <string name="kingdoms_screen_title">Reinos</string>
+    <string name="kingdoms_refresh_button">Atualizar</string>
+    <string name="kingdoms_auth_required">Entre na sua conta para explorar, criar e disputar o domínio dos Reinos.</string>
+    <string name="kingdoms_dominion_title">Reinos sob seu domínio: %1$d</string>
+    <string name="kingdoms_dominion_rule">Cada reino dominado rende +%1$d XP por semana (até %2$d reinos/semana). Itens estéticos para Mestres chegarão em breve.</string>
+    <string name="kingdoms_tribute_awarded_banner">Tributo semanal recebido: +%1$d XP!</string>
+    <string name="kingdoms_create_button">Criar novo Reino</string>
+    <string name="kingdoms_filter_all">Todos</string>
+    <string name="kingdoms_empty_state">Nenhum reino encontrado ainda. Crie o primeiro reino a partir de uma atividade sincronizada (>= 300 m)!</string>
+    <string name="kingdoms_tributes_history_title">Tributos semanais recebidos</string>
+    <string name="kingdoms_tribute_week_label">Semana de %1$s</string>
+
+    <string name="kingdom_master_you_badge">Seu domínio</string>
+    <string name="kingdom_participants_count">%1$d competidor(es)</string>
+    <string name="kingdom_master_summary">Mestre: %1$s • %2$s</string>
+    <string name="kingdom_no_master_yet">Sem Mestre definido ainda</string>
+    <string name="kingdom_your_rank_summary">Sua posição: #%1$d • %2$s</string>
+    <string name="kingdom_detail_reward_hint">O 1º colocado no ranking é o Mestre deste reino e recebe tributo semanal de XP (futuramente itens estéticos).</string>
+    <string name="kingdom_route_section_title">Rota do Reino</string>
+    <string name="kingdom_leaderboard_title">Ranking Top 15 (Melhores Tempos)</string>
+    <string name="kingdom_leaderboard_empty">Nenhum tempo registrado neste reino ainda.</string>
+    <string name="kingdom_not_found">Reino não encontrado.</string>
+    <string name="kingdom_delete_button">Excluir reino</string>
+    <string name="kingdom_delete_dialog_title">Excluir este reino?</string>
+    <string name="kingdom_delete_dialog_body">A rota e o ranking deste reino serão removidos permanentemente.</string>
+    <string name="kingdom_delete_confirm">Excluir reino</string>
+
+    <string name="kingdom_create_from_summary_button">Criar Reino com esta rota</string>
+    <string name="kingdom_create_dialog_title">Fundar novo Reino</string>
+    <string name="kingdom_create_privacy_notice">Aviso de privacidade: a rota deste reino ficará visível para outros jogadores competirem pelo melhor tempo. Evite usar rotas que comecem em frente à sua casa.</string>
+    <string name="kingdom_name_label">Nome do Reino</string>
+    <string name="kingdom_name_placeholder">Ex.: Trilha do Castelo</string>
+    <string name="kingdom_description_label">Descrição (opcional)</string>
+    <string name="kingdom_description_placeholder">Ex.: Volta rápida no parque</string>
+    <string name="kingdom_select_activity_label">Escolha uma atividade sincronizada (>= 300 m)</string>
+    <string name="kingdom_no_eligible_activities">Você ainda não possui atividades sincronizadas com pelo menos 300 m e 5 pontos GPS.</string>
+    <string name="kingdom_locked_activity_summary">Rota selecionada: %1$s • %2$s • %3$s</string>
+    <string name="kingdom_create_confirm_button">Fundar Reino</string>
+
     <string name="summary_xp_section_title">Progressão validada</string>
     <string name="summary_xp_pending">XP aguardando validação na sincronização com o servidor.</string>
     <string name="summary_xp_awarded">+%1$d XP pela atividade</string>

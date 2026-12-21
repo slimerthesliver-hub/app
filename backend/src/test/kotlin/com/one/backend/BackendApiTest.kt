@@ -7,6 +7,9 @@ import com.one.backend.model.AuthCredentialsRequest
 import com.one.backend.model.AuthSessionResponse
 import com.one.backend.model.CharacterResponse
 import com.one.backend.model.CharacterUpsertRequest
+import com.one.backend.model.CreateKingdomRequest
+import com.one.backend.model.KingdomDetailResponse
+import com.one.backend.model.KingdomOverviewResponse
 import com.one.backend.model.LogoutRequest
 import com.one.backend.model.ProcessProgressionRequest
 import com.one.backend.model.ProcessProgressionResponse
@@ -454,5 +457,150 @@ class BackendApiTest {
             setBody(RefreshTokenRequest(session.refreshToken))
         }
         assertEquals(HttpStatusCode.Unauthorized, refreshAfterDelete.status)
+    }
+
+    @Test
+    fun `kingdom creation route matching master dethrone top 15 and idempotent weekly tribute work end to end`() = testApplication {
+        val store = InMemoryBackendStore(effectiveAtMillis = fixedEffectiveMillis, clockMillis = { fixedNowMillis })
+        val tokenService = TokenService(testJwtConfig, clockSeconds = { fixedNowMillis / 1_000L })
+        application {
+            configureModule(store = store, tokenService = tokenService, clockSeconds = { fixedNowMillis / 1_000L })
+        }
+
+        val http = createClient {
+            install(ContentNegotiation) {
+                json(Json { ignoreUnknownKeys = true })
+            }
+        }
+
+        val founder = http.post("/api/v1/auth/signup") {
+            contentType(ContentType.Application.Json)
+            setBody(AuthCredentialsRequest("founder@example.com", "senha123"))
+        }.body<AuthSessionResponse>()
+
+        val challenger = http.post("/api/v1/auth/signup") {
+            contentType(ContentType.Application.Json)
+            setBody(AuthCredentialsRequest("challenger@example.com", "senha123"))
+        }.body<AuthSessionResponse>()
+
+        http.put("/api/v1/character") {
+            bearerAuth(founder.accessToken)
+            contentType(ContentType.Application.Json)
+            setBody(CharacterUpsertRequest(UUID.randomUUID().toString(), "Thorin", "anao", fixedNowMillis, "masculino"))
+        }
+        http.put("/api/v1/character") {
+            bearerAuth(challenger.accessToken)
+            contentType(ContentType.Application.Json)
+            setBody(CharacterUpsertRequest(UUID.randomUUID().toString(), "Arwen", "elfo", fixedNowMillis, "feminino"))
+        }
+
+        // Trilha linear de ~600m (10 pontos, ~66m cada)
+        fun track(startMillis: Long, stepMillis: Long): List<TrackPointPayload> =
+            (0 until 10).map { idx ->
+                TrackPointPayload(
+                    pointIndex = idx,
+                    segmentIndex = 0,
+                    latitude = -23.5505 + idx * 0.0006,
+                    longitude = -46.6333,
+                    timestampMillis = startMillis + idx * stepMillis,
+                    accuracyMeters = 6f,
+                    speedMetersPerSecond = 2.5f,
+                )
+            }
+
+        // Fundador faz em 225s (9 passos * 25s)
+        val founderActId = UUID.randomUUID().toString()
+        val founderStart = fixedNowMillis - 600_000L
+        http.post("/api/v1/activities/sync") {
+            bearerAuth(founder.accessToken)
+            contentType(ContentType.Application.Json)
+            setBody(
+                ActivitySyncRequest(
+                    clientId = founderActId,
+                    activityType = "running",
+                    startedAtMillis = founderStart,
+                    endedAtMillis = founderStart + 225_000L,
+                    activeDurationMillis = 225_000L,
+                    totalDistanceMeters = 600.0,
+                    averageSpeedMps = 2.66,
+                    maxSpeedMps = 3.2,
+                    validPointCount = 10,
+                    points = track(founderStart, 25_000L),
+                ),
+            )
+        }
+
+        val createRes = http.post("/api/v1/kingdoms") {
+            bearerAuth(founder.accessToken)
+            contentType(ContentType.Application.Json)
+            setBody(CreateKingdomRequest(founderActId, "Reino da Colina", "Rota oficial do parque"))
+        }
+        assertEquals(HttpStatusCode.Created, createRes.status)
+        val created = createRes.body<KingdomDetailResponse>()
+        assertEquals("Reino da Colina", created.kingdom.name)
+        assertTrue(created.kingdom.isCurrentUserMaster)
+        assertEquals("Thorin", created.kingdom.masterCharacterName)
+        assertEquals(1, created.leaderboard.size)
+
+        // Desafiante percorre a mesma rota em 162s (9 passos * 18s) -> assume automaticamente o posto de Mestre!
+        val challengerStart = fixedNowMillis - 300_000L
+        http.post("/api/v1/activities/sync") {
+            bearerAuth(challenger.accessToken)
+            contentType(ContentType.Application.Json)
+            setBody(
+                ActivitySyncRequest(
+                    clientId = UUID.randomUUID().toString(),
+                    activityType = "running",
+                    startedAtMillis = challengerStart,
+                    endedAtMillis = challengerStart + 162_000L,
+                    activeDurationMillis = 162_000L,
+                    totalDistanceMeters = 600.0,
+                    averageSpeedMps = 3.7,
+                    maxSpeedMps = 4.2,
+                    validPointCount = 10,
+                    points = track(challengerStart, 18_000L),
+                ),
+            )
+        }
+
+        val detailAfterDethrone = http.get("/api/v1/kingdoms/${created.kingdom.id}") {
+            bearerAuth(challenger.accessToken)
+        }.body<KingdomDetailResponse>()
+        assertEquals("Arwen", detailAfterDethrone.kingdom.masterCharacterName)
+        assertTrue(detailAfterDethrone.kingdom.isCurrentUserMaster)
+        assertEquals(2, detailAfterDethrone.leaderboard.size)
+        assertEquals("Arwen", detailAfterDethrone.leaderboard[0].characterName)
+        assertEquals(162_000L, detailAfterDethrone.leaderboard[0].bestTimeMillis)
+        assertEquals("Thorin", detailAfterDethrone.leaderboard[1].characterName)
+
+        // Tributo semanal automático e idempotente para a nova Mestre (+40 XP)
+        val overview1 = http.get("/api/v1/kingdoms?tzOffsetMinutes=0") {
+            bearerAuth(challenger.accessToken)
+        }.body<KingdomOverviewResponse>()
+        assertEquals(1, overview1.dominatedKingdomCount)
+        assertEquals(40, overview1.newlyAwardedTributeXp)
+        assertEquals(1, overview1.weeklyTributes.size)
+
+        val overview2 = http.get("/api/v1/kingdoms?tzOffsetMinutes=0") {
+            bearerAuth(challenger.accessToken)
+        }.body<KingdomOverviewResponse>()
+        assertEquals(0, overview2.newlyAwardedTributeXp)
+        assertEquals(1, overview2.weeklyTributes.size)
+
+        val challengerProg = http.get("/api/v1/progression?tzOffsetMinutes=0") {
+            bearerAuth(challenger.accessToken)
+        }.body<ProgressionSnapshotResponse>()
+        assertEquals(40, challengerProg.progression.totalXp)
+
+        // Não-criador não pode excluir o reino; criador pode
+        val forbiddenDelete = http.delete("/api/v1/kingdoms/${created.kingdom.id}") {
+            bearerAuth(challenger.accessToken)
+        }
+        assertEquals(HttpStatusCode.BadRequest, forbiddenDelete.status)
+
+        val ownerDelete = http.delete("/api/v1/kingdoms/${created.kingdom.id}") {
+            bearerAuth(founder.accessToken)
+        }
+        assertEquals(HttpStatusCode.NoContent, ownerDelete.status)
     }
 }

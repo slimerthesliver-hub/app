@@ -1,11 +1,19 @@
 package com.one.backend.data
 
+import com.one.backend.kingdom.KingdomRules
 import com.one.backend.model.AchievementProgressDto
 import com.one.backend.model.ActivitySyncRequest
 import com.one.backend.model.ActivityWithPointsResponse
 import com.one.backend.model.CharacterProgressionDto
 import com.one.backend.model.CharacterResponse
 import com.one.backend.model.CharacterUpsertRequest
+import com.one.backend.model.CreateKingdomRequest
+import com.one.backend.model.KingdomDetailResponse
+import com.one.backend.model.KingdomLeaderboardEntryDto
+import com.one.backend.model.KingdomOverviewResponse
+import com.one.backend.model.KingdomRoutePointDto
+import com.one.backend.model.KingdomSummaryDto
+import com.one.backend.model.KingdomTributeDto
 import com.one.backend.model.ProcessProgressionResponse
 import com.one.backend.model.ProgressionSnapshotResponse
 import com.one.backend.model.QuestProgressDto
@@ -344,6 +352,16 @@ class PostgresBackendStore(
                     }
                     ps.executeBatch()
                 }
+            }
+
+            if (request.points.size >= KingdomRules.MIN_KINGDOM_POINTS) {
+                evaluateActivityAgainstKingdoms(
+                    conn = conn,
+                    userId = userId,
+                    activityId = activityId,
+                    activityType = request.activityType,
+                    points = request.points,
+                )
             }
 
             activityId
@@ -780,6 +798,9 @@ class PostgresBackendStore(
         val currentWeekStart = ProgressionRules.weekStartFor(
             ProgressionRules.localDayFor(clockMillis(), tzOffsetMinutes),
         )
+        inTransaction { conn ->
+            settleWeeklyKingdomTributes(conn = conn, userId = userId, tzOffsetMinutes = tzOffsetMinutes)
+        }
         dataSource.connection.use { conn ->
             val progression = conn.prepareStatement(
                 "SELECT total_xp, level, updated_at FROM character_progression WHERE user_id = ?::uuid LIMIT 1",
@@ -854,6 +875,651 @@ class PostgresBackendStore(
                 achievements = achievements,
             )
         }
+    }
+
+    override fun createKingdom(userId: String, request: CreateKingdomRequest): KingdomDetailResponse {
+        val trimmedName = request.name.trim()
+        if (trimmedName.length < KingdomRules.NAME_MIN_LENGTH ||
+            trimmedName.length > KingdomRules.NAME_MAX_LENGTH ||
+            trimmedName.contains('\n') ||
+            trimmedName.contains('\r')
+        ) {
+            throw BadRequestException(
+                "invalid_kingdom_name",
+                "O nome do reino deve ter entre ${KingdomRules.NAME_MIN_LENGTH} e ${KingdomRules.NAME_MAX_LENGTH} caracteres.",
+            )
+        }
+        val trimmedDesc = request.description.trim()
+        if (trimmedDesc.length > KingdomRules.DESCRIPTION_MAX_LENGTH) {
+            throw BadRequestException(
+                "invalid_kingdom_description",
+                "A descrição deve ter no máximo ${KingdomRules.DESCRIPTION_MAX_LENGTH} caracteres.",
+            )
+        }
+        val sourceClientUuid = parseUuidOrThrow(request.sourceActivityClientId, "sourceActivityClientId")
+
+        val createdKingdomId = inTransaction { conn ->
+            val createdCount = conn.prepareStatement(
+                "SELECT count(*) FROM kingdoms WHERE creator_user_id = ?::uuid",
+            ).use { ps ->
+                ps.setString(1, userId)
+                ps.executeQuery().use { rs -> if (rs.next()) rs.getInt(1) else 0 }
+            }
+            if (createdCount >= KingdomRules.MAX_KINGDOMS_PER_USER) {
+                throw ConflictException(
+                    "kingdom_limit_reached",
+                    "Você atingiu o limite de ${KingdomRules.MAX_KINGDOMS_PER_USER} reinos criados.",
+                )
+            }
+
+            val activity = conn.prepareStatement(
+                """
+                SELECT id::text, activity_type, started_at, ended_at, active_duration_ms, total_distance_m
+                FROM activities
+                WHERE user_id = ?::uuid AND client_id = ?::uuid
+                LIMIT 1
+                """.trimIndent(),
+            ).use { ps ->
+                ps.setString(1, userId)
+                ps.setString(2, sourceClientUuid.toString())
+                ps.executeQuery().use { rs ->
+                    if (!rs.next()) null
+                    else ActivityRow(
+                        id = rs.getString(1),
+                        type = rs.getString(2),
+                        startedAtMillis = rs.getTimestamp(3).time,
+                        endedAtMillis = rs.getTimestamp(4).time,
+                        activeDurationMillis = rs.getLong(5),
+                        totalDistanceMeters = rs.getDouble(6),
+                        maxSpeedMps = null,
+                    )
+                }
+            } ?: throw NotFoundException("activity_not_found", "Atividade sincronizada não encontrada.")
+
+            if (activity.totalDistanceMeters < KingdomRules.MIN_KINGDOM_DISTANCE_METERS) {
+                throw BadRequestException(
+                    "kingdom_route_too_short",
+                    "A rota precisa ter pelo menos ${KingdomRules.MIN_KINGDOM_DISTANCE_METERS.toInt()} metros para formar um reino.",
+                )
+            }
+
+            val duplicateExists = conn.prepareStatement(
+                "SELECT 1 FROM kingdoms WHERE creator_user_id = ?::uuid AND source_activity_id = ?::uuid LIMIT 1",
+            ).use { ps ->
+                ps.setString(1, userId)
+                ps.setString(2, activity.id)
+                ps.executeQuery().use { rs -> rs.next() }
+            }
+            if (duplicateExists) {
+                throw ConflictException(
+                    "kingdom_already_exists",
+                    "Esta atividade já foi usada para criar um reino.",
+                )
+            }
+
+            val points = mutableListOf<TrackPointPayload>()
+            conn.prepareStatement(
+                """
+                SELECT point_index, segment_index, latitude, longitude, recorded_at, accuracy_m, speed_mps
+                FROM activity_track_points
+                WHERE activity_id = ?::uuid
+                ORDER BY point_index ASC
+                """.trimIndent(),
+            ).use { ps ->
+                ps.setString(1, activity.id)
+                ps.executeQuery().use { rs ->
+                    while (rs.next()) {
+                        points += TrackPointPayload(
+                            pointIndex = rs.getInt(1),
+                            segmentIndex = rs.getInt(2),
+                            latitude = rs.getDouble(3),
+                            longitude = rs.getDouble(4),
+                            timestampMillis = rs.getTimestamp(5).time,
+                            accuracyMeters = rs.getFloat(6),
+                            speedMetersPerSecond = rs.getObject(7)?.let { (it as Number).toFloat() },
+                        )
+                    }
+                }
+            }
+            if (points.size < KingdomRules.MIN_KINGDOM_POINTS) {
+                throw BadRequestException(
+                    "kingdom_insufficient_points",
+                    "A atividade precisa ter pelo menos ${KingdomRules.MIN_KINGDOM_POINTS} pontos GPS válidos.",
+                )
+            }
+
+            val foundingTimeMs = activity.activeDurationMillis
+                .takeIf { it >= KingdomRules.MIN_MATCH_DURATION_MS }
+                ?: (activity.endedAtMillis - activity.startedAtMillis)
+            if (foundingTimeMs < KingdomRules.MIN_MATCH_DURATION_MS) {
+                throw BadRequestException("kingdom_duration_too_short", "Duração insuficiente para fundar um reino.")
+            }
+            val avgSpeedMps = activity.totalDistanceMeters / (foundingTimeMs / 1_000.0)
+            if (!KingdomRules.isPlausibleSpeed(activity.type, avgSpeedMps)) {
+                throw BadRequestException(
+                    "kingdom_implausible_speed",
+                    "A velocidade média desta atividade não é compatível com a modalidade.",
+                )
+            }
+
+            val checkpoints = KingdomRules.sampleCheckpoints(points)
+            val startCp = checkpoints.first()
+            val endCp = checkpoints.last()
+            val kingdomId = UUID.randomUUID().toString()
+
+            conn.prepareStatement(
+                """
+                INSERT INTO kingdoms (
+                    id, creator_user_id, source_activity_id, name, description,
+                    activity_type, distance_m, start_lat, start_lng, end_lat, end_lng,
+                    master_user_id, master_best_time_ms, created_at, updated_at
+                ) VALUES (
+                    ?::uuid, ?::uuid, ?::uuid, ?, ?,
+                    ?, ?, ?, ?, ?, ?,
+                    ?::uuid, ?, now(), now()
+                )
+                """.trimIndent(),
+            ).use { ps ->
+                ps.setString(1, kingdomId)
+                ps.setString(2, userId)
+                ps.setString(3, activity.id)
+                ps.setString(4, trimmedName)
+                ps.setString(5, trimmedDesc)
+                ps.setString(6, activity.type)
+                ps.setDouble(7, activity.totalDistanceMeters)
+                ps.setDouble(8, startCp.latitude)
+                ps.setDouble(9, startCp.longitude)
+                ps.setDouble(10, endCp.latitude)
+                ps.setDouble(11, endCp.longitude)
+                ps.setString(12, userId)
+                ps.setLong(13, foundingTimeMs)
+                ps.executeUpdate()
+            }
+
+            conn.prepareStatement(
+                "INSERT INTO kingdom_route_points (kingdom_id, point_index, latitude, longitude) VALUES (?::uuid, ?, ?, ?)",
+            ).use { ps ->
+                for (cp in checkpoints) {
+                    ps.setString(1, kingdomId)
+                    ps.setInt(2, cp.pointIndex)
+                    ps.setDouble(3, cp.latitude)
+                    ps.setDouble(4, cp.longitude)
+                    ps.addBatch()
+                }
+                ps.executeBatch()
+            }
+
+            conn.prepareStatement(
+                """
+                INSERT INTO kingdom_attempts (
+                    kingdom_id, user_id, best_activity_id, best_time_ms, average_speed_mps, achieved_at, updated_at
+                ) VALUES (?::uuid, ?::uuid, ?::uuid, ?, ?, ?, now())
+                """.trimIndent(),
+            ).use { ps ->
+                ps.setString(1, kingdomId)
+                ps.setString(2, userId)
+                ps.setString(3, activity.id)
+                ps.setLong(4, foundingTimeMs)
+                ps.setDouble(5, avgSpeedMps)
+                ps.setTimestamp(6, Timestamp(activity.endedAtMillis))
+                ps.executeUpdate()
+            }
+
+            kingdomId
+        }
+
+        return getKingdomDetail(userId = userId, kingdomId = createdKingdomId)
+    }
+
+    override fun getKingdomOverview(
+        userId: String,
+        activityType: String?,
+        tzOffsetMinutes: Int,
+    ): KingdomOverviewResponse {
+        val normalizedType = activityType?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
+        if (normalizedType != null && normalizedType !in setOf("running", "cycling")) {
+            throw BadRequestException("invalid_activity_type", "Modalidade de filtro inválida.")
+        }
+
+        val newlyAwardedXp = inTransaction { conn ->
+            settleWeeklyKingdomTributes(conn = conn, userId = userId, tzOffsetMinutes = tzOffsetMinutes)
+        }
+
+        dataSource.connection.use { conn ->
+            val kingdoms = loadKingdomSummaries(conn = conn, userId = userId, activityType = normalizedType)
+            val dominatedCount = conn.prepareStatement(
+                "SELECT count(*) FROM kingdoms WHERE master_user_id = ?::uuid",
+            ).use { ps ->
+                ps.setString(1, userId)
+                ps.executeQuery().use { rs -> if (rs.next()) rs.getInt(1) else 0 }
+            }
+
+            val tributes = mutableListOf<KingdomTributeDto>()
+            conn.prepareStatement(
+                """
+                SELECT kingdom_id::text, kingdom_name, week_start, xp_awarded, cosmetic_reward_code, awarded_at
+                FROM kingdom_weekly_tributes
+                WHERE user_id = ?::uuid
+                ORDER BY week_start DESC, awarded_at DESC
+                LIMIT 20
+                """.trimIndent(),
+            ).use { ps ->
+                ps.setString(1, userId)
+                ps.executeQuery().use { rs ->
+                    while (rs.next()) {
+                        tributes += KingdomTributeDto(
+                            kingdomId = rs.getString(1),
+                            kingdomName = rs.getString(2),
+                            weekStartIso = rs.getDate(3).toLocalDate().toString(),
+                            xpAwarded = rs.getInt(4),
+                            cosmeticRewardCode = rs.getString(5),
+                            awardedAtMillis = rs.getTimestamp(6).time,
+                        )
+                    }
+                }
+            }
+
+            return KingdomOverviewResponse(
+                kingdoms = kingdoms,
+                weeklyDominionXpPerKingdom = KingdomRules.WEEKLY_DOMINION_XP_PER_KINGDOM,
+                weeklyDominionMaxKingdoms = KingdomRules.WEEKLY_DOMINION_MAX_KINGDOMS,
+                dominatedKingdomCount = dominatedCount,
+                newlyAwardedTributeXp = newlyAwardedXp,
+                weeklyTributes = tributes,
+            )
+        }
+    }
+
+    override fun getKingdomDetail(userId: String, kingdomId: String): KingdomDetailResponse {
+        val kingdomUuid = parseUuidOrThrow(kingdomId, "kingdomId")
+        dataSource.connection.use { conn ->
+            val summary = loadKingdomSummaries(
+                conn = conn,
+                userId = userId,
+                activityType = null,
+                onlyKingdomId = kingdomUuid.toString(),
+            ).firstOrNull() ?: throw NotFoundException("kingdom_not_found", "Reino não encontrado.")
+
+            val routePoints = mutableListOf<KingdomRoutePointDto>()
+            conn.prepareStatement(
+                """
+                SELECT point_index, latitude, longitude
+                FROM kingdom_route_points
+                WHERE kingdom_id = ?::uuid
+                ORDER BY point_index ASC
+                """.trimIndent(),
+            ).use { ps ->
+                ps.setString(1, kingdomUuid.toString())
+                ps.executeQuery().use { rs ->
+                    while (rs.next()) {
+                        routePoints += KingdomRoutePointDto(
+                            pointIndex = rs.getInt(1),
+                            latitude = rs.getDouble(2),
+                            longitude = rs.getDouble(3),
+                        )
+                    }
+                }
+            }
+
+            val leaderboard = mutableListOf<KingdomLeaderboardEntryDto>()
+            conn.prepareStatement(
+                """
+                SELECT ka.user_id::text, COALESCE(c.name, 'Viajante'), COALESCE(c.race_key, 'humano'),
+                       COALESCE(c.gender_key, 'masculino'), ka.best_time_ms, ka.average_speed_mps, ka.achieved_at
+                FROM kingdom_attempts ka
+                LEFT JOIN characters c ON c.user_id = ka.user_id
+                WHERE ka.kingdom_id = ?::uuid
+                ORDER BY ka.best_time_ms ASC, ka.achieved_at ASC
+                LIMIT ?
+                """.trimIndent(),
+            ).use { ps ->
+                ps.setString(1, kingdomUuid.toString())
+                ps.setInt(2, KingdomRules.LEADERBOARD_LIMIT)
+                ps.executeQuery().use { rs ->
+                    var rank = 1
+                    while (rs.next()) {
+                        val rowUserId = rs.getString(1)
+                        leaderboard += KingdomLeaderboardEntryDto(
+                            rank = rank,
+                            characterName = rs.getString(2),
+                            raceKey = rs.getString(3),
+                            genderKey = rs.getString(4),
+                            bestTimeMillis = rs.getLong(5),
+                            averageSpeedMps = rs.getDouble(6),
+                            achievedAtMillis = rs.getTimestamp(7).time,
+                            isCurrentUser = rowUserId == userId,
+                            isMaster = rank == 1,
+                        )
+                        rank++
+                    }
+                }
+            }
+
+            return KingdomDetailResponse(
+                kingdom = summary,
+                routePoints = routePoints,
+                leaderboard = leaderboard,
+            )
+        }
+    }
+
+    override fun deleteKingdom(userId: String, kingdomId: String) {
+        val kingdomUuid = parseUuidOrThrow(kingdomId, "kingdomId")
+        inTransaction { conn ->
+            val ownerId = conn.prepareStatement(
+                "SELECT creator_user_id::text FROM kingdoms WHERE id = ?::uuid LIMIT 1",
+            ).use { ps ->
+                ps.setString(1, kingdomUuid.toString())
+                ps.executeQuery().use { rs -> if (rs.next()) rs.getString(1) else null }
+            } ?: throw NotFoundException("kingdom_not_found", "Reino não encontrado.")
+
+            if (ownerId != userId) {
+                throw BadRequestException("not_kingdom_creator", "Apenas o criador pode excluir este reino.")
+            }
+
+            conn.prepareStatement("DELETE FROM kingdoms WHERE id = ?::uuid").use { ps ->
+                ps.setString(1, kingdomUuid.toString())
+                ps.executeUpdate()
+            }
+        }
+    }
+
+    private fun loadKingdomSummaries(
+        conn: Connection,
+        userId: String,
+        activityType: String?,
+        onlyKingdomId: String? = null,
+    ): List<KingdomSummaryDto> {
+        val whereClauses = mutableListOf<String>()
+        if (activityType != null) whereClauses += "k.activity_type = ?"
+        if (onlyKingdomId != null) whereClauses += "k.id = ?::uuid"
+        val whereSql = if (whereClauses.isEmpty()) "" else "WHERE " + whereClauses.joinToString(" AND ")
+
+        val sql = """
+            SELECT
+                k.id::text,
+                k.name,
+                k.description,
+                k.activity_type,
+                k.distance_m,
+                (k.creator_user_id = ?::uuid) AS is_creator,
+                mc.name AS master_name,
+                mc.race_key AS master_race,
+                mc.gender_key AS master_gender,
+                k.master_best_time_ms,
+                (k.master_user_id = ?::uuid) AS is_user_master,
+                ua.best_time_ms AS user_best_time_ms,
+                CASE
+                    WHEN ua.user_id IS NULL THEN NULL
+                    ELSE (
+                        SELECT count(*) + 1
+                        FROM kingdom_attempts other_a
+                        WHERE other_a.kingdom_id = k.id
+                          AND (
+                              other_a.best_time_ms < ua.best_time_ms
+                              OR (other_a.best_time_ms = ua.best_time_ms AND other_a.achieved_at < ua.achieved_at)
+                          )
+                    )
+                END AS user_rank,
+                (SELECT count(*) FROM kingdom_attempts all_a WHERE all_a.kingdom_id = k.id) AS participant_count,
+                k.created_at
+            FROM kingdoms k
+            LEFT JOIN characters mc ON mc.user_id = k.master_user_id
+            LEFT JOIN kingdom_attempts ua ON ua.kingdom_id = k.id AND ua.user_id = ?::uuid
+            $whereSql
+            ORDER BY (k.master_user_id = ?::uuid) DESC, k.created_at DESC
+        """.trimIndent()
+
+        val result = mutableListOf<KingdomSummaryDto>()
+        conn.prepareStatement(sql).use { ps ->
+            var idx = 1
+            ps.setString(idx++, userId)
+            ps.setString(idx++, userId)
+            ps.setString(idx++, userId)
+            if (activityType != null) ps.setString(idx++, activityType)
+            if (onlyKingdomId != null) ps.setString(idx++, onlyKingdomId)
+            ps.setString(idx, userId)
+
+            ps.executeQuery().use { rs ->
+                while (rs.next()) {
+                    result += KingdomSummaryDto(
+                        id = rs.getString(1),
+                        name = rs.getString(2),
+                        description = rs.getString(3),
+                        activityType = rs.getString(4),
+                        distanceMeters = rs.getDouble(5),
+                        isCreator = rs.getBoolean(6),
+                        masterCharacterName = rs.getString(7),
+                        masterRaceKey = rs.getString(8),
+                        masterGenderKey = rs.getString(9),
+                        masterBestTimeMillis = rs.getObject(10)?.let { (it as Number).toLong() },
+                        isCurrentUserMaster = rs.getBoolean(11),
+                        currentUserBestTimeMillis = rs.getObject(12)?.let { (it as Number).toLong() },
+                        currentUserRank = rs.getObject(13)?.let { (it as Number).toInt() },
+                        participantCount = rs.getInt(14),
+                        createdAtMillis = rs.getTimestamp(15).time,
+                    )
+                }
+            }
+        }
+        return result
+    }
+
+    private fun evaluateActivityAgainstKingdoms(
+        conn: Connection,
+        userId: String,
+        activityId: String,
+        activityType: String,
+        points: List<TrackPointPayload>,
+    ) {
+        val candidateKingdoms = mutableListOf<Pair<String, Double>>()
+        conn.prepareStatement(
+            "SELECT id::text, distance_m FROM kingdoms WHERE activity_type = ?",
+        ).use { ps ->
+            ps.setString(1, activityType)
+            ps.executeQuery().use { rs ->
+                while (rs.next()) {
+                    candidateKingdoms += rs.getString(1) to rs.getDouble(2)
+                }
+            }
+        }
+        if (candidateKingdoms.isEmpty()) return
+
+        for ((kingdomId, distanceMeters) in candidateKingdoms) {
+            val checkpoints = mutableListOf<KingdomRoutePointDto>()
+            conn.prepareStatement(
+                "SELECT point_index, latitude, longitude FROM kingdom_route_points WHERE kingdom_id = ?::uuid ORDER BY point_index ASC",
+            ).use { ps ->
+                ps.setString(1, kingdomId)
+                ps.executeQuery().use { rs ->
+                    while (rs.next()) {
+                        checkpoints += KingdomRoutePointDto(
+                            pointIndex = rs.getInt(1),
+                            latitude = rs.getDouble(2),
+                            longitude = rs.getDouble(3),
+                        )
+                    }
+                }
+            }
+
+            val match = KingdomRules.matchActivityAgainstKingdom(
+                activityType = activityType,
+                kingdomDistanceMeters = distanceMeters,
+                checkpoints = checkpoints,
+                activityPoints = points,
+            ) ?: continue
+
+            conn.prepareStatement(
+                """
+                INSERT INTO kingdom_attempts (
+                    kingdom_id, user_id, best_activity_id, best_time_ms, average_speed_mps, achieved_at, updated_at
+                ) VALUES (?::uuid, ?::uuid, ?::uuid, ?, ?, now(), now())
+                ON CONFLICT (kingdom_id, user_id) DO UPDATE SET
+                    best_activity_id = CASE
+                        WHEN EXCLUDED.best_time_ms < kingdom_attempts.best_time_ms THEN EXCLUDED.best_activity_id
+                        ELSE kingdom_attempts.best_activity_id
+                    END,
+                    average_speed_mps = CASE
+                        WHEN EXCLUDED.best_time_ms < kingdom_attempts.best_time_ms THEN EXCLUDED.average_speed_mps
+                        ELSE kingdom_attempts.average_speed_mps
+                    END,
+                    achieved_at = CASE
+                        WHEN EXCLUDED.best_time_ms < kingdom_attempts.best_time_ms THEN EXCLUDED.achieved_at
+                        ELSE kingdom_attempts.achieved_at
+                    END,
+                    best_time_ms = LEAST(kingdom_attempts.best_time_ms, EXCLUDED.best_time_ms),
+                    updated_at = now()
+                """.trimIndent(),
+            ).use { ps ->
+                ps.setString(1, kingdomId)
+                ps.setString(2, userId)
+                ps.setString(3, activityId)
+                ps.setLong(4, match.elapsedTimeMillis)
+                ps.setDouble(5, match.averageSpeedMps)
+                ps.executeUpdate()
+            }
+
+            refreshKingdomMaster(conn = conn, kingdomId = kingdomId)
+        }
+    }
+
+    private fun refreshKingdomMaster(conn: Connection, kingdomId: String) {
+        val topAttempt = conn.prepareStatement(
+            """
+            SELECT user_id::text, best_time_ms
+            FROM kingdom_attempts
+            WHERE kingdom_id = ?::uuid
+            ORDER BY best_time_ms ASC, achieved_at ASC
+            LIMIT 1
+            """.trimIndent(),
+        ).use { ps ->
+            ps.setString(1, kingdomId)
+            ps.executeQuery().use { rs ->
+                if (rs.next()) rs.getString(1) to rs.getLong(2) else null
+            }
+        }
+
+        conn.prepareStatement(
+            "UPDATE kingdoms SET master_user_id = ?::uuid, master_best_time_ms = ?, updated_at = now() WHERE id = ?::uuid",
+        ).use { ps ->
+            if (topAttempt != null) {
+                ps.setString(1, topAttempt.first)
+                ps.setLong(2, topAttempt.second)
+            } else {
+                ps.setNull(1, Types.VARCHAR)
+                ps.setNull(2, Types.BIGINT)
+            }
+            ps.setString(3, kingdomId)
+            ps.executeUpdate()
+        }
+    }
+
+    private fun settleWeeklyKingdomTributes(
+        conn: Connection,
+        userId: String,
+        tzOffsetMinutes: Int,
+    ): Int {
+        val localDay = ProgressionRules.localDayFor(clockMillis(), tzOffsetMinutes)
+        val weekStart = ProgressionRules.weekStartFor(localDay)
+        val weekStartDate = Date.valueOf(weekStart)
+
+        val alreadyAwardedCount = conn.prepareStatement(
+            "SELECT count(*) FROM kingdom_weekly_tributes WHERE user_id = ?::uuid AND week_start = ?",
+        ).use { ps ->
+            ps.setString(1, userId)
+            ps.setDate(2, weekStartDate)
+            ps.executeQuery().use { rs -> if (rs.next()) rs.getInt(1) else 0 }
+        }
+        val remainingSlots = (KingdomRules.WEEKLY_DOMINION_MAX_KINGDOMS - alreadyAwardedCount).coerceAtLeast(0)
+        if (remainingSlots == 0) return 0
+
+        val eligibleMastered = mutableListOf<Pair<String, String>>()
+        conn.prepareStatement(
+            """
+            SELECT k.id::text, k.name
+            FROM kingdoms k
+            WHERE k.master_user_id = ?::uuid
+              AND NOT EXISTS (
+                  SELECT 1 FROM kingdom_weekly_tributes t
+                  WHERE t.user_id = ?::uuid AND t.kingdom_id = k.id AND t.week_start = ?
+              )
+            ORDER BY k.created_at ASC
+            LIMIT ?
+            """.trimIndent(),
+        ).use { ps ->
+            ps.setString(1, userId)
+            ps.setString(2, userId)
+            ps.setDate(3, weekStartDate)
+            ps.setInt(4, remainingSlots)
+            ps.executeQuery().use { rs ->
+                while (rs.next()) {
+                    eligibleMastered += rs.getString(1) to rs.getString(2)
+                }
+            }
+        }
+
+        if (eligibleMastered.isEmpty()) return 0
+
+        var addedXp = 0
+        for ((kingdomId, kingdomName) in eligibleMastered) {
+            val insertedTribute = conn.prepareStatement(
+                """
+                INSERT INTO kingdom_weekly_tributes (
+                    id, user_id, kingdom_id, kingdom_name, week_start, xp_awarded, cosmetic_reward_code, awarded_at
+                ) VALUES (?::uuid, ?::uuid, ?::uuid, ?, ?, ?, NULL, now())
+                ON CONFLICT (user_id, kingdom_id, week_start) DO NOTHING
+                """.trimIndent(),
+            ).use { ps ->
+                ps.setString(1, UUID.randomUUID().toString())
+                ps.setString(2, userId)
+                ps.setString(3, kingdomId)
+                ps.setString(4, kingdomName)
+                ps.setDate(5, weekStartDate)
+                ps.setInt(6, KingdomRules.WEEKLY_DOMINION_XP_PER_KINGDOM)
+                ps.executeUpdate() > 0
+            }
+            if (insertedTribute) {
+                val ledgerInserted = insertLedgerEntry(
+                    conn = conn,
+                    userId = userId,
+                    sourceType = "kingdom_dominion",
+                    sourceId = "$kingdomId:$weekStart",
+                    xpAmount = KingdomRules.WEEKLY_DOMINION_XP_PER_KINGDOM,
+                    reasonCode = "KINGDOM_DOMINION",
+                    activityDay = localDay,
+                )
+                if (ledgerInserted) {
+                    addedXp += KingdomRules.WEEKLY_DOMINION_XP_PER_KINGDOM
+                }
+            }
+        }
+
+        if (addedXp > 0) {
+            conn.prepareStatement(
+                "INSERT INTO character_progression (user_id, total_xp, level, updated_at) VALUES (?::uuid, 0, 1, now()) ON CONFLICT (user_id) DO NOTHING",
+            ).use { ps ->
+                ps.setString(1, userId)
+                ps.executeUpdate()
+            }
+            val currentTotalXp = conn.prepareStatement(
+                "SELECT total_xp FROM character_progression WHERE user_id = ?::uuid FOR UPDATE",
+            ).use { ps ->
+                ps.setString(1, userId)
+                ps.executeQuery().use { rs -> if (rs.next()) rs.getInt(1) else 0 }
+            }
+            val newTotalXp = currentTotalXp + addedXp
+            val newLevel = ProgressionRules.computeLevelForXp(newTotalXp)
+            conn.prepareStatement(
+                "UPDATE character_progression SET total_xp = ?, level = ?, updated_at = now() WHERE user_id = ?::uuid",
+            ).use { ps ->
+                ps.setInt(1, newTotalXp)
+                ps.setInt(2, newLevel)
+                ps.setString(3, userId)
+                ps.executeUpdate()
+            }
+        }
+
+        return addedXp
     }
 
     private fun insertLedgerEntry(

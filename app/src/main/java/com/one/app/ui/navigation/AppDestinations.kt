@@ -10,6 +10,9 @@ object AppDestinations {
     const val HOME = "home"
     const val AUTH = "auth"
     const val PROGRESSION = "progression"
+    const val KINGDOMS = "kingdoms"
+    const val ARG_KINGDOM_ID = "kingdomId"
+    const val KINGDOM_DETAIL_PATTERN = "kingdom/{$ARG_KINGDOM_ID}"
     const val ARG_ACTIVITY_TYPE = "type"
     const val ACTIVITY_RECORDING_PATTERN = "activity_recording?$ARG_ACTIVITY_TYPE={$ARG_ACTIVITY_TYPE}"
     const val ARG_SESSION_ID = "sessionId"
@@ -23,4 +26,6 @@ object AppDestinations {
         }
 
     fun activitySummaryRoute(sessionId: Long): String = "activity_summary/$sessionId"
+
+    fun kingdomDetailRoute(kingdomId: String): String = "kingdom/$kingdomId"
 }

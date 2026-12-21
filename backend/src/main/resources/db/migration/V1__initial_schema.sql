@@ -95,7 +95,7 @@ CREATE TABLE IF NOT EXISTS character_progression (
 CREATE TABLE IF NOT EXISTS xp_ledger (
     id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    source_type text NOT NULL CHECK (source_type IN ('activity', 'quest', 'achievement')),
+    source_type text NOT NULL CHECK (source_type IN ('activity', 'quest', 'achievement', 'kingdom_dominion')),
     source_id text NOT NULL,
     xp_amount integer NOT NULL CHECK (xp_amount >= 0),
     reason_code text NOT NULL,
@@ -103,6 +103,10 @@ CREATE TABLE IF NOT EXISTS xp_ledger (
     created_at timestamptz NOT NULL DEFAULT now(),
     CONSTRAINT xp_ledger_user_source_unique UNIQUE (user_id, source_type, source_id)
 );
+
+ALTER TABLE xp_ledger DROP CONSTRAINT IF EXISTS xp_ledger_source_type_check;
+ALTER TABLE xp_ledger ADD CONSTRAINT xp_ledger_source_type_check
+    CHECK (source_type IN ('activity', 'quest', 'achievement', 'kingdom_dominion'));
 
 CREATE INDEX IF NOT EXISTS xp_ledger_user_day_idx ON xp_ledger (user_id, source_type, activity_day);
 
@@ -161,6 +165,65 @@ CREATE TABLE IF NOT EXISTS user_achievements (
 );
 
 CREATE INDEX IF NOT EXISTS user_achievements_user_idx ON user_achievements (user_id);
+
+-- Sistema de Reinos (rotas competitivas, ranking Top 15 e domínio semanal com XP + gancho estético)
+CREATE TABLE IF NOT EXISTS kingdoms (
+    id uuid PRIMARY KEY,
+    creator_user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    source_activity_id uuid REFERENCES activities(id) ON DELETE SET NULL,
+    name text NOT NULL CHECK (char_length(btrim(name)) BETWEEN 3 AND 40),
+    description text NOT NULL DEFAULT '' CHECK (char_length(description) <= 160),
+    activity_type text NOT NULL CHECK (activity_type IN ('running', 'cycling')),
+    distance_m double precision NOT NULL CHECK (distance_m >= 300),
+    start_lat double precision NOT NULL CHECK (start_lat BETWEEN -90 AND 90),
+    start_lng double precision NOT NULL CHECK (start_lng BETWEEN -180 AND 180),
+    end_lat double precision NOT NULL CHECK (end_lat BETWEEN -90 AND 90),
+    end_lng double precision NOT NULL CHECK (end_lng BETWEEN -180 AND 180),
+    master_user_id uuid REFERENCES users(id) ON DELETE SET NULL,
+    master_best_time_ms bigint CHECK (master_best_time_ms IS NULL OR master_best_time_ms > 0),
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT kingdoms_creator_source_unique UNIQUE (creator_user_id, source_activity_id)
+);
+
+CREATE INDEX IF NOT EXISTS kingdoms_type_created_idx ON kingdoms (activity_type, created_at DESC);
+CREATE INDEX IF NOT EXISTS kingdoms_master_idx ON kingdoms (master_user_id);
+
+CREATE TABLE IF NOT EXISTS kingdom_route_points (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    kingdom_id uuid NOT NULL REFERENCES kingdoms(id) ON DELETE CASCADE,
+    point_index integer NOT NULL CHECK (point_index >= 0),
+    latitude double precision NOT NULL CHECK (latitude BETWEEN -90 AND 90),
+    longitude double precision NOT NULL CHECK (longitude BETWEEN -180 AND 180),
+    CONSTRAINT kingdom_route_points_unique UNIQUE (kingdom_id, point_index)
+);
+
+CREATE TABLE IF NOT EXISTS kingdom_attempts (
+    kingdom_id uuid NOT NULL REFERENCES kingdoms(id) ON DELETE CASCADE,
+    user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    best_activity_id uuid REFERENCES activities(id) ON DELETE SET NULL,
+    best_time_ms bigint NOT NULL CHECK (best_time_ms > 0),
+    average_speed_mps double precision NOT NULL CHECK (average_speed_mps >= 0),
+    achieved_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (kingdom_id, user_id)
+);
+
+CREATE INDEX IF NOT EXISTS kingdom_attempts_rank_idx ON kingdom_attempts (kingdom_id, best_time_ms ASC, achieved_at ASC);
+
+CREATE TABLE IF NOT EXISTS kingdom_weekly_tributes (
+    id uuid PRIMARY KEY,
+    user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    kingdom_id uuid NOT NULL REFERENCES kingdoms(id) ON DELETE CASCADE,
+    kingdom_name text NOT NULL,
+    week_start date NOT NULL,
+    xp_awarded integer NOT NULL CHECK (xp_awarded >= 0),
+    cosmetic_reward_code text,
+    awarded_at timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT kingdom_weekly_tributes_unique UNIQUE (user_id, kingdom_id, week_start)
+);
+
+CREATE INDEX IF NOT EXISTS kingdom_weekly_tributes_user_week_idx ON kingdom_weekly_tributes (user_id, week_start DESC);
 
 -- Habilita colunas geoespaciais PostGIS automaticamente se a extensão estiver disponível neste PostgreSQL
 DO $$

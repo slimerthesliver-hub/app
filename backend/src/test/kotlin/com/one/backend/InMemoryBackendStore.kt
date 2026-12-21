@@ -6,12 +6,20 @@ import com.one.backend.data.ConflictException
 import com.one.backend.data.NotFoundException
 import com.one.backend.data.StoredRefreshToken
 import com.one.backend.data.StoredUser
+import com.one.backend.kingdom.KingdomRules
 import com.one.backend.model.AchievementProgressDto
 import com.one.backend.model.ActivitySyncRequest
 import com.one.backend.model.ActivityWithPointsResponse
 import com.one.backend.model.CharacterProgressionDto
 import com.one.backend.model.CharacterResponse
 import com.one.backend.model.CharacterUpsertRequest
+import com.one.backend.model.CreateKingdomRequest
+import com.one.backend.model.KingdomDetailResponse
+import com.one.backend.model.KingdomLeaderboardEntryDto
+import com.one.backend.model.KingdomOverviewResponse
+import com.one.backend.model.KingdomRoutePointDto
+import com.one.backend.model.KingdomSummaryDto
+import com.one.backend.model.KingdomTributeDto
 import com.one.backend.model.ProcessProgressionResponse
 import com.one.backend.model.ProgressionSnapshotResponse
 import com.one.backend.model.QuestProgressDto
@@ -79,6 +87,39 @@ class InMemoryBackendStore(
         AchievementDef("active_3_days", "Guardião da Semana", "Treine em 3 dias diferentes na mesma semana.", 60, 5),
     )
 
+    private data class StoredKingdom(
+        val id: String,
+        val creatorUserId: String,
+        val sourceActivityId: String,
+        val name: String,
+        val description: String,
+        val activityType: String,
+        val distanceMeters: Double,
+        val checkpoints: List<KingdomRoutePointDto>,
+        var masterUserId: String?,
+        var masterBestTimeMillis: Long?,
+        val createdAtMillis: Long,
+    )
+
+    private data class StoredKingdomAttempt(
+        val kingdomId: String,
+        val userId: String,
+        val bestActivityId: String,
+        val bestTimeMillis: Long,
+        val averageSpeedMps: Double,
+        val achievedAtMillis: Long,
+    )
+
+    private data class StoredKingdomTribute(
+        val userId: String,
+        val kingdomId: String,
+        val kingdomName: String,
+        val weekStart: LocalDate,
+        val xpAwarded: Int,
+        val cosmeticRewardCode: String? = null,
+        val awardedAtMillis: Long,
+    )
+
     private val usersByEmail = LinkedHashMap<String, StoredUser>()
     private val usersById = LinkedHashMap<String, StoredUser>()
     private val refreshTokens = LinkedHashMap<String, StoredRefreshToken>()
@@ -88,6 +129,9 @@ class InMemoryBackendStore(
     private val ledgerEntries = mutableListOf<LedgerEntry>()
     private val userQuests = LinkedHashMap<Triple<String, String, LocalDate>, UserQuestState>()
     private val userAchievements = LinkedHashMap<Pair<String, String>, Long>()
+    private val kingdomsById = LinkedHashMap<String, StoredKingdom>()
+    private val kingdomAttempts = LinkedHashMap<Pair<String, String>, StoredKingdomAttempt>()
+    private val kingdomTributes = mutableListOf<StoredKingdomTribute>()
 
     override fun createUser(email: String, passwordHash: String): StoredUser {
         val normalized = email.trim().lowercase()
@@ -144,6 +188,10 @@ class InMemoryBackendStore(
         ledgerEntries.removeAll { it.userId == userId }
         userQuests.entries.removeIf { it.key.first == userId }
         userAchievements.entries.removeIf { it.key.first == userId }
+        kingdomsById.entries.removeIf { it.value.creatorUserId == userId }
+        kingdomAttempts.entries.removeIf { it.key.second == userId || it.key.first !in kingdomsById }
+        kingdomTributes.removeAll { it.userId == userId || it.kingdomId !in kingdomsById }
+        kingdomsById.values.forEach { refreshMaster(it) }
     }
 
     override fun upsertCharacter(userId: String, request: CharacterUpsertRequest): CharacterResponse {
@@ -199,6 +247,9 @@ class InMemoryBackendStore(
             points = request.points.sortedBy { it.pointIndex },
         )
         activitiesByUserAndClient[key] = stored
+        if (request.points.size >= KingdomRules.MIN_KINGDOM_POINTS) {
+            evaluateActivityAgainstKingdoms(userId, activityId, request.activityType, request.points)
+        }
         return activityId
     }
 
@@ -440,6 +491,7 @@ class InMemoryBackendStore(
     }
 
     override fun getProgressionSnapshot(userId: String, tzOffsetMinutes: Int): ProgressionSnapshotResponse {
+        settleWeeklyKingdomTributes(userId, tzOffsetMinutes)
         val prog = progressionByUser[userId] ?: CharacterProgressionDto(0, 1, 0L)
         val latestWeekStart = userQuests.values
             .filter { it.userId == userId }
@@ -480,5 +532,265 @@ class InMemoryBackendStore(
             quests = quests,
             achievements = achievements,
         )
+    }
+
+    override fun createKingdom(userId: String, request: CreateKingdomRequest): KingdomDetailResponse {
+        val trimmedName = request.name.trim()
+        if (trimmedName.length < KingdomRules.NAME_MIN_LENGTH ||
+            trimmedName.length > KingdomRules.NAME_MAX_LENGTH ||
+            trimmedName.contains('\n') ||
+            trimmedName.contains('\r')
+        ) {
+            throw BadRequestException("invalid_kingdom_name", "Nome de reino inválido.")
+        }
+        val trimmedDesc = request.description.trim()
+        if (trimmedDesc.length > KingdomRules.DESCRIPTION_MAX_LENGTH) {
+            throw BadRequestException("invalid_kingdom_description", "Descrição longa demais.")
+        }
+        if (kingdomsById.values.count { it.creatorUserId == userId } >= KingdomRules.MAX_KINGDOMS_PER_USER) {
+            throw ConflictException("kingdom_limit_reached", "Limite de reinos criados atingido.")
+        }
+        val activity = activitiesByUserAndClient[userId to request.sourceActivityClientId]
+            ?: throw NotFoundException("activity_not_found", "Atividade sincronizada não encontrada.")
+        if (activity.totalDistanceMeters < KingdomRules.MIN_KINGDOM_DISTANCE_METERS) {
+            throw BadRequestException("kingdom_route_too_short", "Rota curta demais para um reino.")
+        }
+        if (activity.points.size < KingdomRules.MIN_KINGDOM_POINTS) {
+            throw BadRequestException("kingdom_insufficient_points", "Pontos GPS insuficientes.")
+        }
+        if (kingdomsById.values.any { it.creatorUserId == userId && it.sourceActivityId == activity.id }) {
+            throw ConflictException("kingdom_already_exists", "Esta atividade já originou um reino.")
+        }
+        val endedAt = activity.endedAtMillis ?: activity.startedAtMillis
+        val foundingTimeMs = activity.activeDurationMillis
+            .takeIf { it >= KingdomRules.MIN_MATCH_DURATION_MS }
+            ?: (endedAt - activity.startedAtMillis)
+        if (foundingTimeMs < KingdomRules.MIN_MATCH_DURATION_MS) {
+            throw BadRequestException("kingdom_duration_too_short", "Duração insuficiente.")
+        }
+        val avgSpeedMps = activity.totalDistanceMeters / (foundingTimeMs / 1_000.0)
+        if (!KingdomRules.isPlausibleSpeed(activity.activityType, avgSpeedMps)) {
+            throw BadRequestException("kingdom_implausible_speed", "Velocidade incompatível.")
+        }
+
+        val kingdomId = UUID.randomUUID().toString()
+        val kingdom = StoredKingdom(
+            id = kingdomId,
+            creatorUserId = userId,
+            sourceActivityId = activity.id,
+            name = trimmedName,
+            description = trimmedDesc,
+            activityType = activity.activityType,
+            distanceMeters = activity.totalDistanceMeters,
+            checkpoints = KingdomRules.sampleCheckpoints(activity.points),
+            masterUserId = userId,
+            masterBestTimeMillis = foundingTimeMs,
+            createdAtMillis = clockMillis(),
+        )
+        kingdomsById[kingdomId] = kingdom
+        kingdomAttempts[kingdomId to userId] = StoredKingdomAttempt(
+            kingdomId = kingdomId,
+            userId = userId,
+            bestActivityId = activity.id,
+            bestTimeMillis = foundingTimeMs,
+            averageSpeedMps = avgSpeedMps,
+            achievedAtMillis = endedAt,
+        )
+        return getKingdomDetail(userId, kingdomId)
+    }
+
+    override fun getKingdomOverview(
+        userId: String,
+        activityType: String?,
+        tzOffsetMinutes: Int,
+    ): KingdomOverviewResponse {
+        val normalizedType = activityType?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
+        if (normalizedType != null && normalizedType !in setOf("running", "cycling")) {
+            throw BadRequestException("invalid_activity_type", "Modalidade inválida.")
+        }
+        val newlyAwarded = settleWeeklyKingdomTributes(userId, tzOffsetMinutes)
+        val filtered = kingdomsById.values
+            .filter { normalizedType == null || it.activityType == normalizedType }
+            .sortedWith(compareByDescending<StoredKingdom> { it.masterUserId == userId }.thenByDescending { it.createdAtMillis })
+            .map { toSummary(it, userId) }
+
+        val dominatedCount = kingdomsById.values.count { it.masterUserId == userId }
+        val tributes = kingdomTributes
+            .filter { it.userId == userId }
+            .sortedWith(compareByDescending<StoredKingdomTribute> { it.weekStart }.thenByDescending { it.awardedAtMillis })
+            .take(20)
+            .map {
+                KingdomTributeDto(
+                    kingdomId = it.kingdomId,
+                    kingdomName = it.kingdomName,
+                    weekStartIso = it.weekStart.toString(),
+                    xpAwarded = it.xpAwarded,
+                    cosmeticRewardCode = it.cosmeticRewardCode,
+                    awardedAtMillis = it.awardedAtMillis,
+                )
+            }
+
+        return KingdomOverviewResponse(
+            kingdoms = filtered,
+            weeklyDominionXpPerKingdom = KingdomRules.WEEKLY_DOMINION_XP_PER_KINGDOM,
+            weeklyDominionMaxKingdoms = KingdomRules.WEEKLY_DOMINION_MAX_KINGDOMS,
+            dominatedKingdomCount = dominatedCount,
+            newlyAwardedTributeXp = newlyAwarded,
+            weeklyTributes = tributes,
+        )
+    }
+
+    override fun getKingdomDetail(userId: String, kingdomId: String): KingdomDetailResponse {
+        val kingdom = kingdomsById[kingdomId]
+            ?: throw NotFoundException("kingdom_not_found", "Reino não encontrado.")
+        val orderedAttempts = kingdomAttempts.values
+            .filter { it.kingdomId == kingdomId }
+            .sortedWith(compareBy<StoredKingdomAttempt> { it.bestTimeMillis }.thenBy { it.achievedAtMillis })
+            .take(KingdomRules.LEADERBOARD_LIMIT)
+
+        val leaderboard = orderedAttempts.mapIndexed { idx, attempt ->
+            val character = charactersByUser[attempt.userId]
+            KingdomLeaderboardEntryDto(
+                rank = idx + 1,
+                characterName = character?.name ?: "Viajante",
+                raceKey = character?.raceKey ?: "humano",
+                genderKey = character?.genderKey ?: "masculino",
+                bestTimeMillis = attempt.bestTimeMillis,
+                averageSpeedMps = attempt.averageSpeedMps,
+                achievedAtMillis = attempt.achievedAtMillis,
+                isCurrentUser = attempt.userId == userId,
+                isMaster = idx == 0,
+            )
+        }
+        return KingdomDetailResponse(
+            kingdom = toSummary(kingdom, userId),
+            routePoints = kingdom.checkpoints,
+            leaderboard = leaderboard,
+        )
+    }
+
+    override fun deleteKingdom(userId: String, kingdomId: String) {
+        val kingdom = kingdomsById[kingdomId]
+            ?: throw NotFoundException("kingdom_not_found", "Reino não encontrado.")
+        if (kingdom.creatorUserId != userId) {
+            throw BadRequestException("not_kingdom_creator", "Apenas o criador pode excluir este reino.")
+        }
+        kingdomsById.remove(kingdomId)
+        kingdomAttempts.entries.removeIf { it.key.first == kingdomId }
+        kingdomTributes.removeAll { it.kingdomId == kingdomId }
+    }
+
+    private fun toSummary(kingdom: StoredKingdom, userId: String): KingdomSummaryDto {
+        val ordered = kingdomAttempts.values
+            .filter { it.kingdomId == kingdom.id }
+            .sortedWith(compareBy<StoredKingdomAttempt> { it.bestTimeMillis }.thenBy { it.achievedAtMillis })
+        val masterChar = kingdom.masterUserId?.let { charactersByUser[it] }
+        val userIdx = ordered.indexOfFirst { it.userId == userId }
+        val userAttempt = ordered.getOrNull(userIdx)
+        return KingdomSummaryDto(
+            id = kingdom.id,
+            name = kingdom.name,
+            description = kingdom.description,
+            activityType = kingdom.activityType,
+            distanceMeters = kingdom.distanceMeters,
+            isCreator = kingdom.creatorUserId == userId,
+            masterCharacterName = masterChar?.name,
+            masterRaceKey = masterChar?.raceKey,
+            masterGenderKey = masterChar?.genderKey,
+            masterBestTimeMillis = kingdom.masterBestTimeMillis,
+            isCurrentUserMaster = kingdom.masterUserId == userId,
+            currentUserBestTimeMillis = userAttempt?.bestTimeMillis,
+            currentUserRank = if (userIdx >= 0) userIdx + 1 else null,
+            participantCount = ordered.size,
+            createdAtMillis = kingdom.createdAtMillis,
+        )
+    }
+
+    private fun evaluateActivityAgainstKingdoms(
+        userId: String,
+        activityId: String,
+        activityType: String,
+        points: List<com.one.backend.model.TrackPointPayload>,
+    ) {
+        for (kingdom in kingdomsById.values) {
+            if (kingdom.activityType != activityType) continue
+            val match = KingdomRules.matchActivityAgainstKingdom(
+                activityType = activityType,
+                kingdomDistanceMeters = kingdom.distanceMeters,
+                checkpoints = kingdom.checkpoints,
+                activityPoints = points,
+            ) ?: continue
+
+            val key = kingdom.id to userId
+            val existing = kingdomAttempts[key]
+            if (existing == null || match.elapsedTimeMillis < existing.bestTimeMillis) {
+                kingdomAttempts[key] = StoredKingdomAttempt(
+                    kingdomId = kingdom.id,
+                    userId = userId,
+                    bestActivityId = activityId,
+                    bestTimeMillis = match.elapsedTimeMillis,
+                    averageSpeedMps = match.averageSpeedMps,
+                    achievedAtMillis = clockMillis(),
+                )
+            }
+            refreshMaster(kingdom)
+        }
+    }
+
+    private fun refreshMaster(kingdom: StoredKingdom) {
+        val top = kingdomAttempts.values
+            .filter { it.kingdomId == kingdom.id }
+            .sortedWith(compareBy<StoredKingdomAttempt> { it.bestTimeMillis }.thenBy { it.achievedAtMillis })
+            .firstOrNull()
+        kingdom.masterUserId = top?.userId
+        kingdom.masterBestTimeMillis = top?.bestTimeMillis
+    }
+
+    private fun settleWeeklyKingdomTributes(userId: String, tzOffsetMinutes: Int): Int {
+        val localDay = ProgressionRules.localDayFor(clockMillis(), tzOffsetMinutes)
+        val weekStart = ProgressionRules.weekStartFor(localDay)
+        val alreadyCount = kingdomTributes.count { it.userId == userId && it.weekStart == weekStart }
+        val remaining = (KingdomRules.WEEKLY_DOMINION_MAX_KINGDOMS - alreadyCount).coerceAtLeast(0)
+        if (remaining == 0) return 0
+
+        val eligible = kingdomsById.values
+            .filter { k ->
+                k.masterUserId == userId &&
+                    kingdomTributes.none { it.userId == userId && it.kingdomId == k.id && it.weekStart == weekStart }
+            }
+            .sortedBy { it.createdAtMillis }
+            .take(remaining)
+
+        var addedXp = 0
+        for (k in eligible) {
+            kingdomTributes += StoredKingdomTribute(
+                userId = userId,
+                kingdomId = k.id,
+                kingdomName = k.name,
+                weekStart = weekStart,
+                xpAwarded = KingdomRules.WEEKLY_DOMINION_XP_PER_KINGDOM,
+                cosmeticRewardCode = null,
+                awardedAtMillis = clockMillis(),
+            )
+            ledgerEntries += LedgerEntry(
+                userId = userId,
+                sourceType = "kingdom_dominion",
+                sourceId = "${k.id}:$weekStart",
+                xpAmount = KingdomRules.WEEKLY_DOMINION_XP_PER_KINGDOM,
+                reasonCode = "KINGDOM_DOMINION",
+                localDay = localDay,
+            )
+            addedXp += KingdomRules.WEEKLY_DOMINION_XP_PER_KINGDOM
+        }
+        if (addedXp > 0) {
+            val current = progressionByUser[userId] ?: CharacterProgressionDto(0, 1, 0L)
+            val newTotal = current.totalXp + addedXp
+            progressionByUser[userId] = CharacterProgressionDto(
+                totalXp = newTotal,
+                level = ProgressionRules.computeLevelForXp(newTotal),
+                updatedAtMillis = clockMillis(),
+            )
+        }
+        return addedXp
     }
 }

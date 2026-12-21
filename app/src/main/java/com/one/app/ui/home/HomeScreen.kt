@@ -67,6 +67,7 @@ object HomeTestTags {
     const val CHARACTER_LEVEL = "home_character_level"
     const val CHARACTER_XP = "home_character_xp"
     const val OPEN_PROGRESSION_BUTTON = "home_open_progression_button"
+    const val OPEN_KINGDOMS_BUTTON = "home_open_kingdoms_button"
     const val START_RUNNING_BUTTON = "home_start_running_button"
     const val START_CYCLING_BUTTON = "home_start_cycling_button"
     const val RESUME_ACTIVE_BUTTON = "home_resume_active_button"
@@ -86,6 +87,7 @@ fun HomeRoute(
     onOpenActiveSession: () -> Unit,
     onOpenSessionSummary: (Long) -> Unit,
     onOpenProgression: () -> Unit = {},
+    onOpenKingdoms: () -> Unit = {},
     onOpenAuth: () -> Unit = {},
     onSignedOut: () -> Unit = {},
     authRepository: AuthRepository? = null,
@@ -111,6 +113,7 @@ fun HomeRoute(
         onOpenActiveSession = onOpenActiveSession,
         onOpenSessionSummary = onOpenSessionSummary,
         onOpenProgression = onOpenProgression,
+        onOpenKingdoms = onOpenKingdoms,
         onOpenAuth = onOpenAuth,
         onSyncNowClick = viewModel::onSyncNowClick,
         onConfirmSignOut = { viewModel.onSignOutConfirmed(onSignedOut) },
@@ -127,6 +130,7 @@ fun HomeScreen(
     onOpenActiveSession: () -> Unit = {},
     onOpenSessionSummary: (Long) -> Unit = {},
     onOpenProgression: () -> Unit = {},
+    onOpenKingdoms: () -> Unit = {},
     onOpenAuth: () -> Unit = {},
     onSyncNowClick: () -> Unit = {},
     onConfirmSignOut: () -> Unit = {},
@@ -330,6 +334,32 @@ fun HomeScreen(
                                     .testTag(HomeTestTags.OPEN_PROGRESSION_BUTTON),
                             ) {
                                 Text(text = stringResource(R.string.home_progression_open_button))
+                            }
+                        }
+                    }
+
+                    OutlinedCard(modifier = Modifier.fillMaxWidth()) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.home_kingdoms_card_title),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Text(
+                                text = stringResource(R.string.home_kingdoms_card_body),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            OutlinedButton(
+                                onClick = onOpenKingdoms,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag(HomeTestTags.OPEN_KINGDOMS_BUTTON),
+                            ) {
+                                Text(text = stringResource(R.string.home_kingdoms_open_button))
                             }
                         }
                     }

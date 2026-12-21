@@ -4,6 +4,9 @@ import com.one.backend.model.ActivitySyncRequest
 import com.one.backend.model.ActivityWithPointsResponse
 import com.one.backend.model.CharacterResponse
 import com.one.backend.model.CharacterUpsertRequest
+import com.one.backend.model.CreateKingdomRequest
+import com.one.backend.model.KingdomDetailResponse
+import com.one.backend.model.KingdomOverviewResponse
 import com.one.backend.model.ProcessProgressionResponse
 import com.one.backend.model.ProgressionSnapshotResponse
 
@@ -52,4 +55,14 @@ interface BackendStore {
     ): ProcessProgressionResponse
 
     fun getProgressionSnapshot(userId: String, tzOffsetMinutes: Int = 0): ProgressionSnapshotResponse
+
+    fun createKingdom(userId: String, request: CreateKingdomRequest): KingdomDetailResponse
+    fun getKingdomOverview(
+        userId: String,
+        activityType: String? = null,
+        tzOffsetMinutes: Int = 0,
+    ): KingdomOverviewResponse
+
+    fun getKingdomDetail(userId: String, kingdomId: String): KingdomDetailResponse
+    fun deleteKingdom(userId: String, kingdomId: String)
 }

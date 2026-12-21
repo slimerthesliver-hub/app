@@ -10,6 +10,7 @@ import com.one.backend.model.ActivitySyncResponse
 import com.one.backend.model.AuthCredentialsRequest
 import com.one.backend.model.AuthSessionResponse
 import com.one.backend.model.CharacterUpsertRequest
+import com.one.backend.model.CreateKingdomRequest
 import com.one.backend.model.ErrorResponse
 import com.one.backend.model.LogoutRequest
 import com.one.backend.model.ProcessProgressionRequest
@@ -359,6 +360,43 @@ fun Application.configureModule(
                 delete("/account") {
                     store.deleteUser(call.requireUserId())
                     call.respond(HttpStatusCode.NoContent)
+                }
+
+                route("/kingdoms") {
+                    get {
+                        val activityType = call.request.queryParameters["activityType"]
+                        val tzOffsetMinutes = call.request.queryParameters["tzOffsetMinutes"]?.toIntOrNull() ?: 0
+                        val overview = store.getKingdomOverview(
+                            userId = call.requireUserId(),
+                            activityType = activityType,
+                            tzOffsetMinutes = tzOffsetMinutes,
+                        )
+                        call.respond(HttpStatusCode.OK, overview)
+                    }
+
+                    post {
+                        val request = call.receive<CreateKingdomRequest>()
+                        val created = store.createKingdom(call.requireUserId(), request)
+                        call.respond(HttpStatusCode.Created, created)
+                    }
+
+                    get("/{kingdomId}") {
+                        val kingdomId = call.parameters["kingdomId"]?.trim().orEmpty()
+                        if (kingdomId.isBlank()) {
+                            throw StoreBadRequestException("missing_kingdom_id", "kingdomId obrigatório.")
+                        }
+                        val detail = store.getKingdomDetail(call.requireUserId(), kingdomId)
+                        call.respond(HttpStatusCode.OK, detail)
+                    }
+
+                    delete("/{kingdomId}") {
+                        val kingdomId = call.parameters["kingdomId"]?.trim().orEmpty()
+                        if (kingdomId.isBlank()) {
+                            throw StoreBadRequestException("missing_kingdom_id", "kingdomId obrigatório.")
+                        }
+                        store.deleteKingdom(call.requireUserId(), kingdomId)
+                        call.respond(HttpStatusCode.NoContent)
+                    }
                 }
             }
         }

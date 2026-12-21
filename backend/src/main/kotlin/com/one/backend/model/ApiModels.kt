@@ -162,3 +162,76 @@ data class ProgressionSnapshotResponse(
     val quests: List<QuestProgressDto>,
     val achievements: List<AchievementProgressDto>,
 )
+
+@Serializable
+data class CreateKingdomRequest(
+    val sourceActivityClientId: String,
+    val name: String,
+    val description: String = "",
+)
+
+@Serializable
+data class KingdomRoutePointDto(
+    val pointIndex: Int,
+    val latitude: Double,
+    val longitude: Double,
+)
+
+@Serializable
+data class KingdomSummaryDto(
+    val id: String,
+    val name: String,
+    val description: String,
+    val activityType: String,
+    val distanceMeters: Double,
+    val isCreator: Boolean,
+    val masterCharacterName: String?,
+    val masterRaceKey: String?,
+    val masterGenderKey: String?,
+    val masterBestTimeMillis: Long?,
+    val isCurrentUserMaster: Boolean,
+    val currentUserBestTimeMillis: Long?,
+    val currentUserRank: Int?,
+    val participantCount: Int,
+    val createdAtMillis: Long,
+)
+
+@Serializable
+data class KingdomLeaderboardEntryDto(
+    val rank: Int,
+    val characterName: String,
+    val raceKey: String,
+    val genderKey: String,
+    val bestTimeMillis: Long,
+    val averageSpeedMps: Double,
+    val achievedAtMillis: Long,
+    val isCurrentUser: Boolean,
+    val isMaster: Boolean,
+)
+
+@Serializable
+data class KingdomDetailResponse(
+    val kingdom: KingdomSummaryDto,
+    val routePoints: List<KingdomRoutePointDto>,
+    val leaderboard: List<KingdomLeaderboardEntryDto>,
+)
+
+@Serializable
+data class KingdomTributeDto(
+    val kingdomId: String,
+    val kingdomName: String,
+    val weekStartIso: String,
+    val xpAwarded: Int,
+    val cosmeticRewardCode: String? = null,
+    val awardedAtMillis: Long,
+)
+
+@Serializable
+data class KingdomOverviewResponse(
+    val kingdoms: List<KingdomSummaryDto>,
+    val weeklyDominionXpPerKingdom: Int,
+    val weeklyDominionMaxKingdoms: Int,
+    val dominatedKingdomCount: Int,
+    val newlyAwardedTributeXp: Int,
+    val weeklyTributes: List<KingdomTributeDto>,
+)

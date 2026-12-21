@@ -190,3 +190,17 @@ Para substituir a dependência do Supabase mantendo todas as regras das Sprints 
 - [x] Hardening `release` (R8/ProGuard, `isShrinkResources`, HTTPS-only desde API 24 e assinatura externa opcional) e guia de evidências (`docs/validacao-sprint6.md`) concluídos.
 - [ ] Execução do checklist ponta a ponta em aparelho Android físico (corrida, ciclismo, GPS com tela bloqueada, modo avião e sync em rede local/HTTPS).
 - [ ] Publicação do backend em URL HTTPS + geração do `.aab` assinado para distribuição inicial (Teste Interno/Fechado).
+
+---
+
+## 11. Sistema de Reinos Competitivos, Ranking Top 15 e Domínio Semanal
+
+- **Criação a partir de atividade sincronizada:** qualquer usuário autenticado pode fundar até `5` Reinos a partir de atividades sincronizadas elegíveis (`>= 300 m`, `>= 5` pontos GPS e velocidade plausível), com aviso explícito de privacidade informando que a rota do reino ficará visível para outros jogadores.
+- **Validação espacial de rota no servidor (`KingdomRules.kt`):**
+  - A rota do reino é reduzida a até `60` checkpoints ordenados (`kingdom_route_points`).
+  - A cada sincronização de atividade (`POST /api/v1/activities/sync`), o servidor compara a trilha GPS contra os reinos da mesma modalidade em ordem (início -> `>= 80%` checkpoints -> fim dentro do corredor de `50 m`, com validação anti-trapaça de velocidade plausível), sem exigir PostGIS.
+  - Cada jogador mantém seu melhor tempo pessoal (`kingdom_attempts`); o ranking exibe o **Top 15** ordenado pelo menor tempo e o **1º colocado** assume automaticamente como **Mestre do Reino**.
+- **Tributo semanal automático e idempotente (`kingdom_weekly_tributes` + `xp_ledger`):**
+  - Cada reino sob domínio do usuário rende **`+40 XP` por semana**, com teto saudável de até **`5` reinos pontuáveis (`200 XP/semana`)**.
+  - Entregue automaticamente e de forma idempotente ao consultar Reinos ou Progressão na semana (`UNIQUE (user_id, kingdom_id, week_start)`), já contendo o campo `cosmetic_reward_code` preparado para futuros itens estéticos.
+- **Interface no Android:** telas dedicadas `KingdomsScreen` e `KingdomDetailScreen` (com mapa interativo + tela cheia e ranking Top 15), card de acesso na `HomeScreen` e atalho direto **"Criar Reino com esta rota"** no `ActivitySummaryScreen`.

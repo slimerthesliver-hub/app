@@ -6,6 +6,7 @@ import com.one.app.data.auth.BackendAuthRepository
 import com.one.app.data.auth.KeystoreSessionStorage
 import com.one.app.data.local.AppDatabase
 import com.one.app.data.remote.BackendConfig
+import com.one.app.data.remote.BackendKingdomRepository
 import com.one.app.data.remote.BackendRemoteSyncDataSource
 import com.one.app.data.repository.RoomActivityRepository
 import com.one.app.data.repository.RoomCharacterRepository
@@ -13,6 +14,7 @@ import com.one.app.data.repository.RoomProgressionRepository
 import com.one.app.domain.CharacterRepository
 import com.one.app.domain.activity.ActivityRepository
 import com.one.app.domain.auth.AuthRepository
+import com.one.app.domain.kingdom.KingdomRepository
 import com.one.app.domain.progression.ProgressionRepository
 import com.one.app.domain.sync.RemoteSyncDataSource
 import com.one.app.sync.SyncOrchestrator
@@ -40,6 +42,7 @@ interface AppContainer {
     val authRepository: AuthRepository
     val remoteSyncDataSource: RemoteSyncDataSource
     val syncOrchestrator: SyncOrchestrator
+    val kingdomRepository: KingdomRepository
 }
 
 class DefaultAppContainer(context: Context) : AppContainer {
@@ -121,6 +124,14 @@ class DefaultAppContainer(context: Context) : AppContainer {
             activityRepository = activityRepository,
             remoteSyncDataSource = remoteSyncDataSource,
             progressionRepository = progressionRepository,
+        )
+    }
+
+    override val kingdomRepository: KingdomRepository by lazy {
+        BackendKingdomRepository(
+            config = backendConfig,
+            httpClient = httpClient,
+            authRepository = authRepository,
         )
     }
 }

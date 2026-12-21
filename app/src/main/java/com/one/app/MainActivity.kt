@@ -23,6 +23,7 @@ class MainActivity : ComponentActivity() {
                     syncOrchestrator = container.syncOrchestrator,
                     workScheduler = container.activityWorkScheduler,
                     progressionRepository = container.progressionRepository,
+                    kingdomRepository = container.kingdomRepository,
                 )
             }
         }

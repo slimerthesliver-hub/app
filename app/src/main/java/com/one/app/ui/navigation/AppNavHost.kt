@@ -19,6 +19,7 @@ import com.one.app.domain.CharacterRepository
 import com.one.app.domain.activity.ActivityRepository
 import com.one.app.domain.activity.ActivityType
 import com.one.app.domain.auth.AuthRepository
+import com.one.app.domain.kingdom.KingdomRepository
 import com.one.app.domain.progression.ProgressionRepository
 import com.one.app.sync.SyncOrchestrator
 import com.one.app.tracking.ActivityTrackingCoordinator
@@ -28,6 +29,8 @@ import com.one.app.ui.activity.ActivityRecordingRoute
 import com.one.app.ui.auth.AuthRoute
 import com.one.app.ui.creation.CharacterCreationRoute
 import com.one.app.ui.home.HomeRoute
+import com.one.app.ui.kingdom.KingdomDetailRoute
+import com.one.app.ui.kingdom.KingdomsRoute
 import com.one.app.ui.progression.ProgressionRoute
 import com.one.app.ui.summary.ActivitySummaryRoute
 
@@ -45,6 +48,7 @@ fun AppNavHost(
     syncOrchestrator: SyncOrchestrator? = null,
     workScheduler: ActivityWorkScheduler? = null,
     progressionRepository: ProgressionRepository? = null,
+    kingdomRepository: KingdomRepository? = null,
     navController: NavHostController = rememberNavController(),
     isOnlineOverride: Boolean? = null,
     startupViewModel: AppStartupViewModel = viewModel(
@@ -150,6 +154,11 @@ fun AppNavHost(
                                 launchSingleTop = true
                             }
                         },
+                        onOpenKingdoms = {
+                            navController.navigate(AppDestinations.KINGDOMS) {
+                                launchSingleTop = true
+                            }
+                        },
                         onOpenAuth = {
                             navController.navigate(AppDestinations.AUTH) {
                                 launchSingleTop = true
@@ -170,6 +179,46 @@ fun AppNavHost(
                     if (progressionRepository != null) {
                         ProgressionRoute(
                             progressionRepository = progressionRepository,
+                            onBack = { navController.popBackStack() },
+                        )
+                    }
+                }
+
+                composable(AppDestinations.KINGDOMS) {
+                    if (kingdomRepository != null) {
+                        KingdomsRoute(
+                            kingdomRepository = kingdomRepository,
+                            activityRepository = activityRepository,
+                            syncOrchestrator = syncOrchestrator,
+                            onOpenKingdomDetail = { kingdomId ->
+                                navController.navigate(AppDestinations.kingdomDetailRoute(kingdomId)) {
+                                    launchSingleTop = true
+                                }
+                            },
+                            onOpenAuth = {
+                                navController.navigate(AppDestinations.AUTH) {
+                                    launchSingleTop = true
+                                }
+                            },
+                            onBack = { navController.popBackStack() },
+                        )
+                    }
+                }
+
+                composable(
+                    route = AppDestinations.KINGDOM_DETAIL_PATTERN,
+                    arguments = listOf(
+                        navArgument(AppDestinations.ARG_KINGDOM_ID) {
+                            type = NavType.StringType
+                        },
+                    ),
+                ) { backStackEntry ->
+                    val kingdomId = backStackEntry.arguments?.getString(AppDestinations.ARG_KINGDOM_ID).orEmpty()
+                    if (kingdomRepository != null && kingdomId.isNotBlank()) {
+                        KingdomDetailRoute(
+                            kingdomId = kingdomId,
+                            kingdomRepository = kingdomRepository,
+                            isOnlineOverride = isOnlineOverride,
                             onBack = { navController.popBackStack() },
                         )
                     }
@@ -226,6 +275,12 @@ fun AppNavHost(
                         sessionId = sessionId,
                         activityRepository = activityRepository,
                         isOnlineOverride = isOnlineOverride,
+                        kingdomRepository = kingdomRepository,
+                        onKingdomCreated = { kingdomId ->
+                            navController.navigate(AppDestinations.kingdomDetailRoute(kingdomId)) {
+                                launchSingleTop = true
+                            }
+                        },
                         onRetrySyncClick = workScheduler?.let { scheduler ->
                             { scheduler.scheduleSync(forceRetryFailed = true) }
                         },

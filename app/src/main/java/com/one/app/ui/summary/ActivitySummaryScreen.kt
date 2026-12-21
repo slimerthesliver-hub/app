@@ -15,6 +15,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -23,6 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -37,9 +39,14 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.one.app.R
 import com.one.app.domain.activity.ActivityRepository
 import com.one.app.domain.activity.ActivityType
+import com.one.app.domain.kingdom.KingdomRepository
+import com.one.app.domain.kingdom.KingdomResult
 import com.one.app.domain.progression.ActivityXpStatus
 import com.one.app.domain.sync.SyncStatus
 import com.one.app.ui.activity.ActivityFormatters
+import com.one.app.ui.kingdom.CreateKingdomDialog
+import com.one.app.ui.kingdom.KingdomsViewModel
+import kotlinx.coroutines.launch
 
 object ActivitySummaryTestTags {
     const val DISTANCE = "summary_distance"
@@ -59,6 +66,7 @@ object ActivitySummaryTestTags {
     const val MAP_EXPAND_BUTTON = "summary_map_expand_button"
     const val MAP_FULLSCREEN_DIALOG = "summary_map_fullscreen_dialog"
     const val MAP_FULLSCREEN_CLOSE = "summary_map_fullscreen_close"
+    const val CREATE_KINGDOM_BUTTON = "summary_create_kingdom_button"
     const val BACK_HOME_BUTTON = "summary_back_home_button"
 }
 
@@ -68,6 +76,8 @@ fun ActivitySummaryRoute(
     activityRepository: ActivityRepository,
     onReturnHome: () -> Unit,
     onRetrySyncClick: (() -> Unit)? = null,
+    kingdomRepository: KingdomRepository? = null,
+    onKingdomCreated: ((String) -> Unit)? = null,
     modifier: Modifier = Modifier,
     isOnlineOverride: Boolean? = null,
     viewModel: ActivitySummaryViewModel = viewModel(
@@ -80,12 +90,53 @@ fun ActivitySummaryRoute(
     val context = LocalContext.current
     val isOnline = isOnlineOverride ?: remember(context) { isNetworkAvailable(context) }
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val coroutineScope = rememberCoroutineScope()
+    var isCreatingKingdom by rememberSaveable { mutableStateOf(false) }
+    var createKingdomError by rememberSaveable { mutableStateOf<String?>(null) }
 
     ActivitySummaryScreen(
         uiState = uiState,
         isOnline = isOnline,
         onReturnHomeClick = onReturnHome,
         onRetrySyncClick = onRetrySyncClick,
+        canCreateKingdom = kingdomRepository != null && onKingdomCreated != null,
+        isCreatingKingdom = isCreatingKingdom,
+        createKingdomError = createKingdomError,
+        onClearCreateKingdomError = { createKingdomError = null },
+        onCreateKingdom = if (kingdomRepository != null && onKingdomCreated != null) {
+            { sourceClientId, name, description, onDismiss ->
+                if (!isCreatingKingdom) {
+                    coroutineScope.launch {
+                        isCreatingKingdom = true
+                        createKingdomError = null
+                        when (val res = kingdomRepository.createKingdom(sourceClientId, name, description)) {
+                            is KingdomResult.Success -> {
+                                isCreatingKingdom = false
+                                onDismiss()
+                                onKingdomCreated(res.data.kingdom.id)
+                            }
+
+                            KingdomResult.NotAuthenticated -> {
+                                isCreatingKingdom = false
+                                createKingdomError = "Faça login na sua conta antes de criar um reino."
+                            }
+
+                            KingdomResult.NetworkError -> {
+                                isCreatingKingdom = false
+                                createKingdomError = "Sem conexão com o servidor no momento."
+                            }
+
+                            is KingdomResult.Error -> {
+                                isCreatingKingdom = false
+                                createKingdomError = res.message
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            null
+        },
         modifier = modifier,
     )
 }
@@ -97,6 +148,11 @@ fun ActivitySummaryScreen(
     isOnline: Boolean,
     onReturnHomeClick: () -> Unit,
     onRetrySyncClick: (() -> Unit)? = null,
+    canCreateKingdom: Boolean = false,
+    isCreatingKingdom: Boolean = false,
+    createKingdomError: String? = null,
+    onClearCreateKingdomError: () -> Unit = {},
+    onCreateKingdom: ((String, String, String, () -> Unit) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     Scaffold(
@@ -146,12 +202,31 @@ fun ActivitySummaryScreen(
             is ActivitySummaryUiState.Loaded -> {
                 val session = uiState.session
                 var showFullScreenMap by rememberSaveable { mutableStateOf(false) }
+                var showCreateKingdomDialog by rememberSaveable { mutableStateOf(false) }
 
                 if (showFullScreenMap && !uiState.route.isEmpty) {
                     FullScreenRouteMapDialog(
                         route = uiState.route,
                         isOnline = isOnline,
                         onDismiss = { showFullScreenMap = false },
+                    )
+                }
+
+                if (showCreateKingdomDialog && onCreateKingdom != null) {
+                    CreateKingdomDialog(
+                        eligibleActivities = listOf(session),
+                        lockedActivity = session,
+                        isSubmitting = isCreatingKingdom,
+                        errorMessage = createKingdomError,
+                        onDismiss = {
+                            showCreateKingdomDialog = false
+                            onClearCreateKingdomError()
+                        },
+                        onConfirm = { clientId, name, description ->
+                            onCreateKingdom(clientId, name, description) {
+                                showCreateKingdomDialog = false
+                            }
+                        },
                     )
                 }
 
@@ -268,6 +343,26 @@ fun ActivitySummaryScreen(
                                     null
                                 },
                             )
+                        }
+                    }
+
+                    val isEligibleForKingdom = canCreateKingdom &&
+                        onCreateKingdom != null &&
+                        session.syncStatus == SyncStatus.SYNCED &&
+                        session.totalDistanceMeters >= KingdomsViewModel.MIN_ELIGIBLE_DISTANCE_METERS &&
+                        session.validPointCount >= KingdomsViewModel.MIN_ELIGIBLE_POINTS
+
+                    if (isEligibleForKingdom) {
+                        OutlinedButton(
+                            onClick = {
+                                onClearCreateKingdomError()
+                                showCreateKingdomDialog = true
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag(ActivitySummaryTestTags.CREATE_KINGDOM_BUTTON),
+                        ) {
+                            Text(text = stringResource(R.string.kingdom_create_from_summary_button))
                         }
                     }
 
