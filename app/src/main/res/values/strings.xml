@@ -127,6 +127,7 @@
     <string name="privacy_section_deletion_body">Ao sair da conta, todos os dados locais do aparelho são apagados. Você também pode excluir permanentemente sua conta e todos os dados do servidor a qualquer momento pelo botão \"Excluir conta e dados\" na tela inicial.</string>
 
     <string name="auth_screen_title">Conta e Sincronização</string>
+    <string name="auth_welcome_subtitle">Entre na sua conta ou crie uma nova para criar seu personagem, sincronizar atividades e disputar Reinos.</string>
     <string name="auth_mode_sign_in">Entrar</string>
     <string name="auth_mode_sign_up">Criar conta</string>
     <string name="auth_email_label">E-mail</string>

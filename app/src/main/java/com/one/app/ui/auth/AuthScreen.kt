@@ -59,7 +59,7 @@ fun AuthRoute(
     workScheduler: ActivityWorkScheduler,
     onNavigateHome: () -> Unit,
     onNavigateCharacterCreation: () -> Unit,
-    onBack: () -> Unit,
+    onBack: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     viewModel: AuthViewModel = viewModel(
         factory = AuthViewModel.factory(
@@ -100,7 +100,7 @@ fun AuthScreen(
     onEmailChange: (String) -> Unit,
     onPasswordChange: (String) -> Unit,
     onSubmitClick: () -> Unit,
-    onBackClick: () -> Unit,
+    onBackClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     var showPrivacyDialog by rememberSaveable { mutableStateOf(false) }
@@ -125,6 +125,12 @@ fun AuthScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
+            Text(
+                text = stringResource(R.string.auth_welcome_subtitle),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 FilterChip(
                     selected = uiState.mode == AuthMode.SIGN_IN,
@@ -210,12 +216,14 @@ fun AuthScreen(
                 }
             }
 
-            OutlinedButton(
-                onClick = onBackClick,
-                enabled = !uiState.isLoading,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(text = stringResource(R.string.auth_back_button))
+            if (onBackClick != null) {
+                OutlinedButton(
+                    onClick = onBackClick,
+                    enabled = !uiState.isLoading,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(text = stringResource(R.string.auth_back_button))
+                }
             }
 
             TextButton(

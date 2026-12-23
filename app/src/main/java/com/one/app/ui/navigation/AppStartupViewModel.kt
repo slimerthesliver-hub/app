@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.one.app.domain.CharacterRepository
 import com.one.app.domain.activity.ActivityRepository
+import com.one.app.domain.auth.AuthRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -17,13 +18,15 @@ sealed interface StartupUiState {
 
 /**
  * Decide a rota inicial do aplicativo:
- * 1) Criação de personagem quando ainda não existe personagem salvo.
- * 2) Tela de atividade quando existe uma sessão aberta/interrompida no Room.
- * 3) Tela Home nos demais casos.
+ * 1) Login/Cadastro quando a autenticação está ativa, não há sessão e não há personagem salvo.
+ * 2) Criação de personagem quando o usuário já está autenticado (ou em modo sem auth) mas ainda não criou personagem.
+ * 3) Tela de atividade quando existe uma sessão aberta/interrompida no Room.
+ * 4) Tela Home nos demais casos.
  */
 class AppStartupViewModel(
     private val characterRepository: CharacterRepository,
     private val activityRepository: ActivityRepository,
+    private val authRepository: AuthRepository? = null,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow<StartupUiState>(StartupUiState.Loading)
@@ -36,14 +39,21 @@ class AppStartupViewModel(
     private fun resolveStartDestination() {
         viewModelScope.launch {
             val existingCharacter = characterRepository.getCharacter()
-            val destination = if (existingCharacter == null) {
-                AppDestinations.CHARACTER_CREATION
-            } else {
-                val activeSession = activityRepository.getActiveSession()
-                if (activeSession != null) {
-                    AppDestinations.ACTIVITY_RECORDING_PATTERN
-                } else {
-                    AppDestinations.HOME
+            val hasSession = authRepository?.currentSession?.value != null
+            val destination = when {
+                existingCharacter == null && authRepository != null && !hasSession ->
+                    AppDestinations.AUTH
+
+                existingCharacter == null ->
+                    AppDestinations.CHARACTER_CREATION
+
+                else -> {
+                    val activeSession = activityRepository.getActiveSession()
+                    if (activeSession != null) {
+                        AppDestinations.ACTIVITY_RECORDING_PATTERN
+                    } else {
+                        AppDestinations.HOME
+                    }
                 }
             }
             _uiState.value = StartupUiState.Ready(destination)
@@ -54,6 +64,7 @@ class AppStartupViewModel(
         fun factory(
             characterRepository: CharacterRepository,
             activityRepository: ActivityRepository,
+            authRepository: AuthRepository? = null,
         ): ViewModelProvider.Factory =
             object : ViewModelProvider.Factory {
                 @Suppress("UNCHECKED_CAST")
@@ -61,6 +72,7 @@ class AppStartupViewModel(
                     AppStartupViewModel(
                         characterRepository = characterRepository,
                         activityRepository = activityRepository,
+                        authRepository = authRepository,
                     ) as T
             }
     }

@@ -55,6 +55,7 @@ fun AppNavHost(
         factory = AppStartupViewModel.factory(
             characterRepository = characterRepository,
             activityRepository = activityRepository,
+            authRepository = authRepository,
         ),
     ),
 ) {
@@ -77,9 +78,10 @@ fun AppNavHost(
                 modifier = modifier,
             ) {
                 composable(AppDestinations.CHARACTER_CREATION) {
+                    val isSignedIn = authRepository?.currentSession?.collectAsStateWithLifecycle()?.value != null
                     CharacterCreationRoute(
                         characterRepository = characterRepository,
-                        onOpenAuth = if (authRepository != null && syncOrchestrator != null && workScheduler != null) {
+                        onOpenAuth = if (!isSignedIn && authRepository != null && syncOrchestrator != null && workScheduler != null) {
                             { navController.navigate(AppDestinations.AUTH) { launchSingleTop = true } }
                         } else {
                             null
@@ -100,6 +102,7 @@ fun AppNavHost(
 
                 composable(AppDestinations.AUTH) {
                     if (authRepository != null && syncOrchestrator != null && workScheduler != null) {
+                        val canGoBack = navController.previousBackStackEntry != null
                         AuthRoute(
                             authRepository = authRepository,
                             characterRepository = characterRepository,
@@ -107,7 +110,7 @@ fun AppNavHost(
                             workScheduler = workScheduler,
                             onNavigateHome = {
                                 navController.navigate(AppDestinations.HOME) {
-                                    popUpTo(navController.graph.startDestinationId) {
+                                    popUpTo(0) {
                                         inclusive = true
                                     }
                                     launchSingleTop = true
@@ -115,13 +118,17 @@ fun AppNavHost(
                             },
                             onNavigateCharacterCreation = {
                                 navController.navigate(AppDestinations.CHARACTER_CREATION) {
-                                    popUpTo(navController.graph.startDestinationId) {
+                                    popUpTo(0) {
                                         inclusive = true
                                     }
                                     launchSingleTop = true
                                 }
                             },
-                            onBack = { navController.popBackStack() },
+                            onBack = if (canGoBack) {
+                                { navController.popBackStack() }
+                            } else {
+                                null
+                            },
                         )
                     }
                 }
@@ -165,8 +172,13 @@ fun AppNavHost(
                             }
                         },
                         onSignedOut = {
-                            navController.navigate(AppDestinations.CHARACTER_CREATION) {
-                                popUpTo(navController.graph.startDestinationId) {
+                            val postSignOutDestination = if (authRepository != null) {
+                                AppDestinations.AUTH
+                            } else {
+                                AppDestinations.CHARACTER_CREATION
+                            }
+                            navController.navigate(postSignOutDestination) {
+                                popUpTo(0) {
                                     inclusive = true
                                 }
                                 launchSingleTop = true
