@@ -7,6 +7,8 @@ import com.one.app.domain.CharacterRepository
 import com.one.app.domain.activity.ActivityRepository
 import com.one.app.domain.auth.AuthRepository
 import com.one.app.domain.auth.DeleteAccountResult
+import com.one.app.domain.avatar.AvatarLoadout
+import com.one.app.domain.avatar.AvatarRepository
 import com.one.app.domain.progression.CharacterProgression
 import com.one.app.domain.progression.ProgressionRepository
 import com.one.app.domain.sync.SyncStatus
@@ -30,11 +32,13 @@ class HomeViewModel(
     private val syncOrchestrator: SyncOrchestrator? = null,
     private val workScheduler: ActivityWorkScheduler? = null,
     progressionRepository: ProgressionRepository? = null,
+    avatarRepository: AvatarRepository? = null,
 ) : ViewModel() {
 
     private val authFlow = authRepository?.currentSession ?: MutableStateFlow(null)
     private val syncFlow = syncOrchestrator?.syncState ?: MutableStateFlow(SyncUiSummary())
     private val accountActionFlow = MutableStateFlow(AccountActionState())
+    private val avatarLoadoutFlow = avatarRepository?.observeLoadout() ?: MutableStateFlow(AvatarLoadout.DEFAULT)
     private val progressionSummaryFlow = if (progressionRepository != null) {
         combine(
             progressionRepository.observeProgression(),
@@ -73,7 +77,8 @@ class HomeViewModel(
         baseFlow,
         progressionSummaryFlow,
         accountActionFlow,
-    ) { base, prog, accountAction ->
+        avatarLoadoutFlow,
+    ) { base, prog, accountAction, avatarLoadout ->
         val characterRecord = base.characterRecord
         if (characterRecord == null) {
             HomeUiState.Empty
@@ -91,6 +96,7 @@ class HomeViewModel(
                 syncErrorMessage = base.syncState.lastErrorMessage,
                 accountActionError = accountAction.errorMessage,
                 progression = prog.progression,
+                avatarLoadout = avatarLoadout,
                 completedQuestsCount = prog.completedQuests,
                 totalQuestsCount = prog.totalQuests,
                 unlockedAchievementsCount = prog.unlockedAchievements,
@@ -183,6 +189,7 @@ class HomeViewModel(
             syncOrchestrator: SyncOrchestrator? = null,
             workScheduler: ActivityWorkScheduler? = null,
             progressionRepository: ProgressionRepository? = null,
+            avatarRepository: AvatarRepository? = null,
         ): ViewModelProvider.Factory =
             object : ViewModelProvider.Factory {
                 @Suppress("UNCHECKED_CAST")
@@ -194,6 +201,7 @@ class HomeViewModel(
                         syncOrchestrator = syncOrchestrator,
                         workScheduler = workScheduler,
                         progressionRepository = progressionRepository,
+                        avatarRepository = avatarRepository,
                     ) as T
             }
     }

@@ -11,6 +11,7 @@ object AppDestinations {
     const val AUTH = "auth"
     const val PROGRESSION = "progression"
     const val KINGDOMS = "kingdoms"
+    const val AVATAR_CUSTOMIZATION = "avatar_customization"
     const val ARG_KINGDOM_ID = "kingdomId"
     const val KINGDOM_DETAIL_PATTERN = "kingdom/{$ARG_KINGDOM_ID}"
     const val ARG_ACTIVITY_TYPE = "type"

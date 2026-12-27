@@ -235,3 +235,43 @@ data class KingdomOverviewResponse(
     val newlyAwardedTributeXp: Int,
     val weeklyTributes: List<KingdomTributeDto>,
 )
+
+@Serializable
+data class AvatarLoadoutDto(
+    val roadBikeCode: String,
+    val helmetCode: String,
+    val jerseyCode: String,
+    val auraCode: String,
+    val frameCode: String,
+    val titleCode: String,
+    val updatedAtMillis: Long = 0L,
+)
+
+@Serializable
+data class UpdateAvatarLoadoutRequest(
+    val roadBikeCode: String,
+    val helmetCode: String,
+    val jerseyCode: String,
+    val auraCode: String,
+    val frameCode: String,
+    val titleCode: String,
+)
+
+@Serializable
+data class AvatarCosmeticItemDto(
+    val code: String,
+    val slot: String,
+    val name: String,
+    val description: String,
+    val rarity: String,
+    val unlockSource: String,
+    val isUnlocked: Boolean,
+    val sortOrder: Int,
+)
+
+@Serializable
+data class AvatarOverviewResponse(
+    val freeTestMode: Boolean,
+    val loadout: AvatarLoadoutDto,
+    val catalog: List<AvatarCosmeticItemDto>,
+)

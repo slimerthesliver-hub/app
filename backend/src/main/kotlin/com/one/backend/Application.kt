@@ -15,6 +15,7 @@ import com.one.backend.model.ErrorResponse
 import com.one.backend.model.LogoutRequest
 import com.one.backend.model.ProcessProgressionRequest
 import com.one.backend.model.RefreshTokenRequest
+import com.one.backend.model.UpdateAvatarLoadoutRequest
 import com.one.backend.security.JwtConfig
 import com.one.backend.security.PasswordHasher
 import com.one.backend.security.TokenService
@@ -360,6 +361,19 @@ fun Application.configureModule(
                 delete("/account") {
                     store.deleteUser(call.requireUserId())
                     call.respond(HttpStatusCode.NoContent)
+                }
+
+                route("/avatar") {
+                    get {
+                        val overview = store.getAvatarOverview(call.requireUserId())
+                        call.respond(HttpStatusCode.OK, overview)
+                    }
+
+                    put("/loadout") {
+                        val request = call.receive<UpdateAvatarLoadoutRequest>()
+                        val updated = store.updateAvatarLoadout(call.requireUserId(), request)
+                        call.respond(HttpStatusCode.OK, updated)
+                    }
                 }
 
                 route("/kingdoms") {

@@ -19,6 +19,7 @@ import com.one.app.domain.CharacterRepository
 import com.one.app.domain.activity.ActivityRepository
 import com.one.app.domain.activity.ActivityType
 import com.one.app.domain.auth.AuthRepository
+import com.one.app.domain.avatar.AvatarRepository
 import com.one.app.domain.kingdom.KingdomRepository
 import com.one.app.domain.progression.ProgressionRepository
 import com.one.app.sync.SyncOrchestrator
@@ -27,6 +28,7 @@ import com.one.app.tracking.ActivityWorkScheduler
 import com.one.app.tracking.TrackingServiceLauncher
 import com.one.app.ui.activity.ActivityRecordingRoute
 import com.one.app.ui.auth.AuthRoute
+import com.one.app.ui.avatar.AvatarCustomizationRoute
 import com.one.app.ui.creation.CharacterCreationRoute
 import com.one.app.ui.home.HomeRoute
 import com.one.app.ui.kingdom.KingdomDetailRoute
@@ -49,6 +51,7 @@ fun AppNavHost(
     workScheduler: ActivityWorkScheduler? = null,
     progressionRepository: ProgressionRepository? = null,
     kingdomRepository: KingdomRepository? = null,
+    avatarRepository: AvatarRepository? = null,
     navController: NavHostController = rememberNavController(),
     isOnlineOverride: Boolean? = null,
     startupViewModel: AppStartupViewModel = viewModel(
@@ -141,6 +144,7 @@ fun AppNavHost(
                         syncOrchestrator = syncOrchestrator,
                         workScheduler = workScheduler,
                         progressionRepository = progressionRepository,
+                        avatarRepository = avatarRepository,
                         onStartActivity = { activityType ->
                             navController.navigate(AppDestinations.activityRecordingRoute(activityType)) {
                                 launchSingleTop = true
@@ -165,6 +169,15 @@ fun AppNavHost(
                             navController.navigate(AppDestinations.KINGDOMS) {
                                 launchSingleTop = true
                             }
+                        },
+                        onOpenAvatarCustomization = if (avatarRepository != null) {
+                            {
+                                navController.navigate(AppDestinations.AVATAR_CUSTOMIZATION) {
+                                    launchSingleTop = true
+                                }
+                            }
+                        } else {
+                            null
                         },
                         onOpenAuth = {
                             navController.navigate(AppDestinations.AUTH) {
@@ -191,6 +204,16 @@ fun AppNavHost(
                     if (progressionRepository != null) {
                         ProgressionRoute(
                             progressionRepository = progressionRepository,
+                            onBack = { navController.popBackStack() },
+                        )
+                    }
+                }
+
+                composable(AppDestinations.AVATAR_CUSTOMIZATION) {
+                    if (avatarRepository != null) {
+                        AvatarCustomizationRoute(
+                            characterRepository = characterRepository,
+                            avatarRepository = avatarRepository,
                             onBack = { navController.popBackStack() },
                         )
                     }

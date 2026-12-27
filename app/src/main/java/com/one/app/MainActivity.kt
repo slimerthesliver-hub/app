@@ -24,6 +24,7 @@ class MainActivity : ComponentActivity() {
                     workScheduler = container.activityWorkScheduler,
                     progressionRepository = container.progressionRepository,
                     kingdomRepository = container.kingdomRepository,
+                    avatarRepository = container.avatarRepository,
                 )
             }
         }

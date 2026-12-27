@@ -2,6 +2,7 @@ package com.one.backend.data
 
 import com.one.backend.model.ActivitySyncRequest
 import com.one.backend.model.ActivityWithPointsResponse
+import com.one.backend.model.AvatarOverviewResponse
 import com.one.backend.model.CharacterResponse
 import com.one.backend.model.CharacterUpsertRequest
 import com.one.backend.model.CreateKingdomRequest
@@ -9,6 +10,7 @@ import com.one.backend.model.KingdomDetailResponse
 import com.one.backend.model.KingdomOverviewResponse
 import com.one.backend.model.ProcessProgressionResponse
 import com.one.backend.model.ProgressionSnapshotResponse
+import com.one.backend.model.UpdateAvatarLoadoutRequest
 
 data class StoredUser(
     val id: String,
@@ -65,4 +67,7 @@ interface BackendStore {
 
     fun getKingdomDetail(userId: String, kingdomId: String): KingdomDetailResponse
     fun deleteKingdom(userId: String, kingdomId: String)
+
+    fun getAvatarOverview(userId: String): AvatarOverviewResponse
+    fun updateAvatarLoadout(userId: String, request: UpdateAvatarLoadoutRequest): AvatarOverviewResponse
 }

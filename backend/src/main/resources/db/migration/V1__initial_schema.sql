@@ -225,6 +225,68 @@ CREATE TABLE IF NOT EXISTS kingdom_weekly_tributes (
 
 CREATE INDEX IF NOT EXISTS kingdom_weekly_tributes_user_week_idx ON kingdom_weekly_tributes (user_id, week_start DESC);
 
+-- Sistema de Avatar e Cosméticos (100% estéticos; catálogo pronto para futura vinculação com missões/reinos)
+CREATE TABLE IF NOT EXISTS cosmetic_catalog (
+    code text PRIMARY KEY,
+    slot text NOT NULL CHECK (slot IN ('road_bike', 'helmet', 'jersey', 'aura', 'frame', 'title')),
+    name text NOT NULL,
+    description text NOT NULL,
+    rarity text NOT NULL DEFAULT 'starter',
+    unlock_source text NOT NULL DEFAULT 'free_test',
+    sort_order integer NOT NULL DEFAULT 0
+);
+
+INSERT INTO cosmetic_catalog (code, slot, name, description, rarity, unlock_source, sort_order) VALUES
+    ('bike_alvorada_marfim', 'road_bike', 'Alvorada de Marfim', 'Quadro aero em carbono marfim com filigrana dourada élfica.', 'starter', 'free_test', 1),
+    ('bike_obsidiana_forja', 'road_bike', 'Forja de Obsidiana', 'Carbono fosco preto e ouro forjado com runas anãs no garfo.', 'rare', 'free_test', 2),
+    ('bike_esmeralda_vento', 'road_bike', 'Vento de Esmeralda', 'Road bike ultraleve verde-esmeralda e prata das estradas da floresta.', 'rare', 'free_test', 3),
+    ('bike_carmesim_tormenta', 'road_bike', 'Tormenta Carmesim', 'Geometria aero de sprint em carmesim real e bronze antigo.', 'epic', 'free_test', 4),
+    ('helmet_aero_marfim', 'helmet', 'Aero Marfim', 'Capacete aerodinâmico leve com acabamento marfim e dourado.', 'starter', 'free_test', 1),
+    ('helmet_elmo_obsidiana', 'helmet', 'Elmo de Obsidiana', 'Casco aero preto-fosco gravado com linhas geométricas da montanha.', 'rare', 'free_test', 2),
+    ('helmet_diadema_elfica', 'helmet', 'Diadema Élfica', 'Adorno prateado sutil inspirado nos viajantes das terras do norte.', 'rare', 'free_test', 3),
+    ('helmet_coroa_tormenta', 'helmet', 'Coroa da Tormenta', 'Capacete aero carmesim com emblema de asas douradas.', 'epic', 'free_test', 4),
+    ('helmet_astral_celeste', 'helmet', 'Capacete Astral', 'Pintura azul-noite com detalhes prateados de constelações.', 'epic', 'free_test', 5),
+    ('jersey_viajante_turquesa', 'jersey', 'Manto Turquesa', 'Uniforme aero do viajante com capa leve turquesa e ouro.', 'starter', 'free_test', 1),
+    ('jersey_forja_carmesim', 'jersey', 'Manto da Forja', 'Conjunto carmesim e marfim inspirado nas estradas alpinas.', 'rare', 'free_test', 2),
+    ('jersey_floresta_esmeralda', 'jersey', 'Túnica Esmeralda', 'Paleta verde-esmeralda com detalhes prateados de folhas.', 'rare', 'free_test', 3),
+    ('jersey_ouro_real', 'jersey', 'Uniforme Ouro Real', 'Traje cerimonial marfim e ouro digno de um Mestre de Reino.', 'epic', 'free_test', 4),
+    ('jersey_noite_astral', 'jersey', 'Manto Noite Astral', 'Safira profunda com costura luminosa de estrelas do norte.', 'epic', 'free_test', 5),
+    ('aura_ceu_limpo', 'aura', 'Céu Limpo', 'Visual limpo destacando a paisagem natural do personagem.', 'starter', 'free_test', 1),
+    ('aura_petalas_frieren', 'aura', 'Pétalas ao Vento', 'Pétalas azuis e brancas flutuando suavemente pela estrada.', 'rare', 'free_test', 2),
+    ('aura_fagulhas_forja', 'aura', 'Fagulhas da Forja', 'Brasas douradas sutis subindo em luz de fim de tarde.', 'rare', 'free_test', 3),
+    ('aura_mana_celeste', 'aura', 'Brisa de Mana', 'Partículas luminosas azul-celeste dançando ao redor do ciclista.', 'epic', 'free_test', 4),
+    ('aura_poeira_estelar', 'aura', 'Poeira Estelar', 'Brilho dourado crepuscular que envolve o cartão do herói.', 'epic', 'free_test', 5),
+    ('frame_aprendiz', 'frame', 'Moldura do Aprendiz', 'Borda clássica discreta em pergaminho e bronze suave.', 'starter', 'free_test', 1),
+    ('frame_filigrana_elfica', 'frame', 'Filigrana Élfica', 'Cantoneiras prateadas e turquesa com traços delicados.', 'rare', 'free_test', 2),
+    ('frame_ouro_real', 'frame', 'Aro de Ouro Real', 'Moldura dupla em ouro polido com detalhes de brasão.', 'epic', 'free_test', 3),
+    ('frame_runica_obsidiana', 'frame', 'Moldura Rúnica', 'Borda escura de obsidiana com brilho dourado geométrico.', 'epic', 'free_test', 4),
+    ('frame_soberano_reino', 'frame', 'Soberano do Reino', 'Moldura imperial carmesim e ouro para grandes conquistadores.', 'legendary', 'free_test', 5),
+    ('title_ciclista_errante', 'title', 'Ciclista Errante', 'Viajante das estradas abertas em busca de novos horizontes.', 'starter', 'free_test', 1),
+    ('title_mensageiro_vento', 'title', 'Mensageiro do Vento', 'Conhecido pela cadência leve nos longos trechos planos.', 'rare', 'free_test', 2),
+    ('title_escalador_montanhas', 'title', 'Escalador das Montanhas', 'Persistente nas subidas mais íngremes do continente.', 'rare', 'free_test', 3),
+    ('title_cavaleiro_asfalto', 'title', 'Cavaleiro do Asfalto', 'Disciplina e ritmo constante em cada quilômetro percorrido.', 'rare', 'free_test', 4),
+    ('title_guardiao_estradas', 'title', 'Guardião das Estradas', 'Protetor das rotas lendárias entre cidades e vilarejos.', 'epic', 'free_test', 5),
+    ('title_mestre_reinos', 'title', 'Mestre dos Reinos', 'Título honorário dos grandes competidores de rotas.', 'legendary', 'free_test', 6)
+ON CONFLICT (code) DO NOTHING;
+
+CREATE TABLE IF NOT EXISTS user_cosmetics (
+    user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    cosmetic_code text NOT NULL REFERENCES cosmetic_catalog(code) ON DELETE CASCADE,
+    unlocked_at timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (user_id, cosmetic_code)
+);
+
+CREATE TABLE IF NOT EXISTS character_avatar_loadout (
+    user_id uuid PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    road_bike_code text NOT NULL DEFAULT 'bike_alvorada_marfim',
+    helmet_code text NOT NULL DEFAULT 'helmet_aero_marfim',
+    jersey_code text NOT NULL DEFAULT 'jersey_viajante_turquesa',
+    aura_code text NOT NULL DEFAULT 'aura_ceu_limpo',
+    frame_code text NOT NULL DEFAULT 'frame_aprendiz',
+    title_code text NOT NULL DEFAULT 'title_ciclista_errante',
+    updated_at timestamptz NOT NULL DEFAULT now()
+);
+
 -- Habilita colunas geoespaciais PostGIS automaticamente se a extensão estiver disponível neste PostgreSQL
 DO $$
 BEGIN

@@ -1,5 +1,6 @@
 package com.one.backend
 
+import com.one.backend.avatar.AvatarCosmeticCatalog
 import com.one.backend.data.BackendStore
 import com.one.backend.data.BadRequestException
 import com.one.backend.data.ConflictException
@@ -10,6 +11,8 @@ import com.one.backend.kingdom.KingdomRules
 import com.one.backend.model.AchievementProgressDto
 import com.one.backend.model.ActivitySyncRequest
 import com.one.backend.model.ActivityWithPointsResponse
+import com.one.backend.model.AvatarLoadoutDto
+import com.one.backend.model.AvatarOverviewResponse
 import com.one.backend.model.CharacterProgressionDto
 import com.one.backend.model.CharacterResponse
 import com.one.backend.model.CharacterUpsertRequest
@@ -23,6 +26,7 @@ import com.one.backend.model.KingdomTributeDto
 import com.one.backend.model.ProcessProgressionResponse
 import com.one.backend.model.ProgressionSnapshotResponse
 import com.one.backend.model.QuestProgressDto
+import com.one.backend.model.UpdateAvatarLoadoutRequest
 import com.one.backend.progression.ProgressionRules
 import java.time.LocalDate
 import java.util.UUID
@@ -132,6 +136,8 @@ class InMemoryBackendStore(
     private val kingdomsById = LinkedHashMap<String, StoredKingdom>()
     private val kingdomAttempts = LinkedHashMap<Pair<String, String>, StoredKingdomAttempt>()
     private val kingdomTributes = mutableListOf<StoredKingdomTribute>()
+    private val avatarLoadoutByUser = LinkedHashMap<String, AvatarLoadoutDto>()
+    private val unlockedCosmeticsByUser = LinkedHashMap<String, MutableSet<String>>()
 
     override fun createUser(email: String, passwordHash: String): StoredUser {
         val normalized = email.trim().lowercase()
@@ -191,6 +197,8 @@ class InMemoryBackendStore(
         kingdomsById.entries.removeIf { it.value.creatorUserId == userId }
         kingdomAttempts.entries.removeIf { it.key.second == userId || it.key.first !in kingdomsById }
         kingdomTributes.removeAll { it.userId == userId || it.kingdomId !in kingdomsById }
+        avatarLoadoutByUser.remove(userId)
+        unlockedCosmeticsByUser.remove(userId)
         kingdomsById.values.forEach { refreshMaster(it) }
     }
 
@@ -678,6 +686,47 @@ class InMemoryBackendStore(
         kingdomsById.remove(kingdomId)
         kingdomAttempts.entries.removeIf { it.key.first == kingdomId }
         kingdomTributes.removeAll { it.kingdomId == kingdomId }
+    }
+
+    override fun getAvatarOverview(userId: String): AvatarOverviewResponse {
+        val loadout = avatarLoadoutByUser[userId] ?: AvatarCosmeticCatalog.defaultLoadout()
+        val unlocked = unlockedCosmeticsByUser[userId].orEmpty()
+        return AvatarOverviewResponse(
+            freeTestMode = AvatarCosmeticCatalog.FREE_TEST_MODE,
+            loadout = loadout,
+            catalog = AvatarCosmeticCatalog.toCatalogDtos(unlocked),
+        )
+    }
+
+    override fun updateAvatarLoadout(userId: String, request: UpdateAvatarLoadoutRequest): AvatarOverviewResponse {
+        if (!AvatarCosmeticCatalog.isValidForSlot(request.roadBikeCode.trim(), AvatarCosmeticCatalog.SLOT_ROAD_BIKE)) {
+            throw BadRequestException("invalid_road_bike", "Road bike cosmética inválida.")
+        }
+        if (!AvatarCosmeticCatalog.isValidForSlot(request.helmetCode.trim(), AvatarCosmeticCatalog.SLOT_HELMET)) {
+            throw BadRequestException("invalid_helmet", "Capacete cosmético inválido.")
+        }
+        if (!AvatarCosmeticCatalog.isValidForSlot(request.jerseyCode.trim(), AvatarCosmeticCatalog.SLOT_JERSEY)) {
+            throw BadRequestException("invalid_jersey", "Uniforme cosmético inválido.")
+        }
+        if (!AvatarCosmeticCatalog.isValidForSlot(request.auraCode.trim(), AvatarCosmeticCatalog.SLOT_AURA)) {
+            throw BadRequestException("invalid_aura", "Aura cosmética inválida.")
+        }
+        if (!AvatarCosmeticCatalog.isValidForSlot(request.frameCode.trim(), AvatarCosmeticCatalog.SLOT_FRAME)) {
+            throw BadRequestException("invalid_frame", "Moldura cosmética inválida.")
+        }
+        if (!AvatarCosmeticCatalog.isValidForSlot(request.titleCode.trim(), AvatarCosmeticCatalog.SLOT_TITLE)) {
+            throw BadRequestException("invalid_title", "Título cosmético inválido.")
+        }
+        avatarLoadoutByUser[userId] = AvatarLoadoutDto(
+            roadBikeCode = request.roadBikeCode.trim(),
+            helmetCode = request.helmetCode.trim(),
+            jerseyCode = request.jerseyCode.trim(),
+            auraCode = request.auraCode.trim(),
+            frameCode = request.frameCode.trim(),
+            titleCode = request.titleCode.trim(),
+            updatedAtMillis = clockMillis(),
+        )
+        return getAvatarOverview(userId)
     }
 
     private fun toSummary(kingdom: StoredKingdom, userId: String): KingdomSummaryDto {

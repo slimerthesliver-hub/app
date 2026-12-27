@@ -8,6 +8,7 @@ import com.one.app.domain.Race
 import com.one.app.domain.activity.ActivityRepository
 import com.one.app.domain.activity.ActivityStatus
 import com.one.app.domain.auth.AuthRepository
+import com.one.app.domain.avatar.AvatarRepository
 import com.one.app.domain.progression.ActivityXpStatus
 import com.one.app.domain.progression.CharacterProgression
 import com.one.app.domain.progression.ProgressionRepository
@@ -48,6 +49,7 @@ class SyncOrchestrator(
     private val activityRepository: ActivityRepository,
     private val remoteSyncDataSource: RemoteSyncDataSource,
     private val progressionRepository: ProgressionRepository? = null,
+    private val avatarRepository: AvatarRepository? = null,
     private val clockMillis: () -> Long = System::currentTimeMillis,
     private val timezoneOffsetMinutesProvider: () -> Int = {
         TimeZone.getDefault().getOffset(System.currentTimeMillis()) / 60_000
@@ -260,6 +262,11 @@ class SyncOrchestrator(
                         progressionRepository.saveProgressionSnapshot(snapshot)
                     }
                 }
+            }
+
+            // 6. Sincronização do loadout do avatar (push pendente ou pull remoto)
+            avatarRepository?.let { repo ->
+                runCatching { repo.refreshFromRemote() }
             }
 
             return@withLock when {

@@ -2,6 +2,7 @@ package com.one.app.ui.home
 
 import com.one.app.domain.Character
 import com.one.app.domain.activity.ActivitySession
+import com.one.app.domain.avatar.AvatarLoadout
 import com.one.app.domain.progression.CharacterProgression
 
 sealed interface HomeUiState {
@@ -17,6 +18,7 @@ sealed interface HomeUiState {
         val syncErrorMessage: String? = null,
         val accountActionError: String? = null,
         val progression: CharacterProgression = CharacterProgression(),
+        val avatarLoadout: AvatarLoadout = AvatarLoadout.DEFAULT,
         val completedQuestsCount: Int = 0,
         val totalQuestsCount: Int = 0,
         val unlockedAchievementsCount: Int = 0,

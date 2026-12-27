@@ -163,6 +163,15 @@
     <string name="home_kingdoms_card_body">Crie rotas para desafiar outros jogadores pelo melhor tempo (Top 15) e ganhe XP semanal pelos reinos sob seu domínio.</string>
     <string name="home_kingdoms_open_button">Explorar Reinos</string>
 
+    <string name="home_customize_avatar_button">Personalizar Avatar e Road Bike</string>
+    <string name="avatar_screen_title">Avatar e Oficina</string>
+    <string name="avatar_reset_button">Padrão</string>
+    <string name="avatar_hero_content_description">Avatar anime de %1$s (%2$s)</string>
+    <string name="avatar_equipped_bike_label">Road Bike equipada</string>
+    <string name="avatar_free_test_notice" formatted="false">Modo teste livre: todos os itens cosméticos estão liberados temporariamente até definirmos quais serão prêmios de missões. Todos os itens são 100% estéticos (sem bônus de XP ou velocidade).</string>
+    <string name="avatar_item_equipped_badge">Equipado</string>
+    <string name="avatar_item_tap_to_equip">Toque para equipar</string>
+
     <string name="kingdoms_screen_title">Reinos</string>
     <string name="kingdoms_refresh_button">Atualizar</string>
     <string name="kingdoms_auth_required">Entre na sua conta para explorar, criar e disputar o domínio dos Reinos.</string>

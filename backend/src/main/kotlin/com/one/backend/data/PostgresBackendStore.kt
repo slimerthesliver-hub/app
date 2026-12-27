@@ -1,9 +1,13 @@
 package com.one.backend.data
 
+import com.one.backend.avatar.AvatarCosmeticCatalog
 import com.one.backend.kingdom.KingdomRules
 import com.one.backend.model.AchievementProgressDto
 import com.one.backend.model.ActivitySyncRequest
 import com.one.backend.model.ActivityWithPointsResponse
+import com.one.backend.model.AvatarCosmeticItemDto
+import com.one.backend.model.AvatarLoadoutDto
+import com.one.backend.model.AvatarOverviewResponse
 import com.one.backend.model.CharacterProgressionDto
 import com.one.backend.model.CharacterResponse
 import com.one.backend.model.CharacterUpsertRequest
@@ -18,6 +22,7 @@ import com.one.backend.model.ProcessProgressionResponse
 import com.one.backend.model.ProgressionSnapshotResponse
 import com.one.backend.model.QuestProgressDto
 import com.one.backend.model.TrackPointPayload
+import com.one.backend.model.UpdateAvatarLoadoutRequest
 import com.one.backend.progression.ProgressionRules
 import com.zaxxer.hikari.HikariConfig
 import com.zaxxer.hikari.HikariDataSource
@@ -1546,6 +1551,163 @@ class PostgresBackendStore(
             ps.setDate(6, Date.valueOf(activityDay))
             ps.executeUpdate() > 0
         }
+    }
+
+    override fun getAvatarOverview(userId: String): AvatarOverviewResponse {
+        val userUuid = parseUuidOrThrow(userId, "userId")
+        dataSource.connection.use { conn ->
+            return loadAvatarOverview(conn, userUuid)
+        }
+    }
+
+    override fun updateAvatarLoadout(userId: String, request: UpdateAvatarLoadoutRequest): AvatarOverviewResponse {
+        val userUuid = parseUuidOrThrow(userId, "userId")
+        validateAvatarLoadoutRequest(request)
+        val nowMillis = clockMillis()
+
+        return inTransaction { conn ->
+            if (!AvatarCosmeticCatalog.FREE_TEST_MODE) {
+                val unlocked = loadUnlockedCosmeticCodes(conn, userUuid)
+                val requested = listOf(
+                    request.roadBikeCode,
+                    request.helmetCode,
+                    request.jerseyCode,
+                    request.auraCode,
+                    request.frameCode,
+                    request.titleCode,
+                )
+                val starters = AvatarCosmeticCatalog.items.filter { it.rarity == "starter" }.map { it.code }.toSet()
+                if (requested.any { it !in unlocked && it !in starters }) {
+                    throw BadRequestException("cosmetic_locked", "Um ou mais cosméticos selecionados ainda estão bloqueados.")
+                }
+            }
+
+            conn.prepareStatement(
+                """
+                INSERT INTO character_avatar_loadout (
+                    user_id, road_bike_code, helmet_code, jersey_code, aura_code, frame_code, title_code, updated_at
+                )
+                VALUES (?::uuid, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT (user_id) DO UPDATE SET
+                    road_bike_code = EXCLUDED.road_bike_code,
+                    helmet_code = EXCLUDED.helmet_code,
+                    jersey_code = EXCLUDED.jersey_code,
+                    aura_code = EXCLUDED.aura_code,
+                    frame_code = EXCLUDED.frame_code,
+                    title_code = EXCLUDED.title_code,
+                    updated_at = EXCLUDED.updated_at
+                """.trimIndent(),
+            ).use { ps ->
+                ps.setString(1, userUuid.toString())
+                ps.setString(2, request.roadBikeCode.trim())
+                ps.setString(3, request.helmetCode.trim())
+                ps.setString(4, request.jerseyCode.trim())
+                ps.setString(5, request.auraCode.trim())
+                ps.setString(6, request.frameCode.trim())
+                ps.setString(7, request.titleCode.trim())
+                ps.setTimestamp(8, Timestamp.from(Instant.ofEpochMilli(nowMillis)))
+                ps.executeUpdate()
+            }
+
+            loadAvatarOverview(conn, userUuid)
+        }
+    }
+
+    private fun validateAvatarLoadoutRequest(request: UpdateAvatarLoadoutRequest) {
+        if (!AvatarCosmeticCatalog.isValidForSlot(request.roadBikeCode.trim(), AvatarCosmeticCatalog.SLOT_ROAD_BIKE)) {
+            throw BadRequestException("invalid_road_bike", "Road bike cosmética inválida.")
+        }
+        if (!AvatarCosmeticCatalog.isValidForSlot(request.helmetCode.trim(), AvatarCosmeticCatalog.SLOT_HELMET)) {
+            throw BadRequestException("invalid_helmet", "Capacete cosmético inválido.")
+        }
+        if (!AvatarCosmeticCatalog.isValidForSlot(request.jerseyCode.trim(), AvatarCosmeticCatalog.SLOT_JERSEY)) {
+            throw BadRequestException("invalid_jersey", "Uniforme cosmético inválido.")
+        }
+        if (!AvatarCosmeticCatalog.isValidForSlot(request.auraCode.trim(), AvatarCosmeticCatalog.SLOT_AURA)) {
+            throw BadRequestException("invalid_aura", "Aura cosmética inválida.")
+        }
+        if (!AvatarCosmeticCatalog.isValidForSlot(request.frameCode.trim(), AvatarCosmeticCatalog.SLOT_FRAME)) {
+            throw BadRequestException("invalid_frame", "Moldura cosmética inválida.")
+        }
+        if (!AvatarCosmeticCatalog.isValidForSlot(request.titleCode.trim(), AvatarCosmeticCatalog.SLOT_TITLE)) {
+            throw BadRequestException("invalid_title", "Título cosmético inválido.")
+        }
+    }
+
+    private fun loadUnlockedCosmeticCodes(conn: Connection, userUuid: UUID): Set<String> {
+        val codes = LinkedHashSet<String>()
+        conn.prepareStatement("SELECT cosmetic_code FROM user_cosmetics WHERE user_id = ?::uuid").use { ps ->
+            ps.setString(1, userUuid.toString())
+            ps.executeQuery().use { rs ->
+                while (rs.next()) {
+                    codes.add(rs.getString(1))
+                }
+            }
+        }
+        return codes
+    }
+
+    private fun loadAvatarOverview(conn: Connection, userUuid: UUID): AvatarOverviewResponse {
+        val unlocked = loadUnlockedCosmeticCodes(conn, userUuid)
+        val loadout = conn.prepareStatement(
+            """
+            SELECT road_bike_code, helmet_code, jersey_code, aura_code, frame_code, title_code, updated_at
+            FROM character_avatar_loadout
+            WHERE user_id = ?::uuid
+            LIMIT 1
+            """.trimIndent(),
+        ).use { ps ->
+            ps.setString(1, userUuid.toString())
+            ps.executeQuery().use { rs ->
+                if (!rs.next()) {
+                    AvatarCosmeticCatalog.defaultLoadout()
+                } else {
+                    AvatarLoadoutDto(
+                        roadBikeCode = rs.getString(1),
+                        helmetCode = rs.getString(2),
+                        jerseyCode = rs.getString(3),
+                        auraCode = rs.getString(4),
+                        frameCode = rs.getString(5),
+                        titleCode = rs.getString(6),
+                        updatedAtMillis = rs.getTimestamp(7)?.time ?: 0L,
+                    )
+                }
+            }
+        }
+
+        val catalogFromDb = mutableListOf<AvatarCosmeticItemDto>()
+        conn.createStatement().use { st ->
+            st.executeQuery(
+                """
+                SELECT code, slot, name, description, rarity, unlock_source, sort_order
+                FROM cosmetic_catalog
+                ORDER BY slot ASC, sort_order ASC
+                """.trimIndent(),
+            ).use { rs ->
+                while (rs.next()) {
+                    val code = rs.getString(1)
+                    val rarity = rs.getString(5)
+                    catalogFromDb.add(
+                        AvatarCosmeticItemDto(
+                            code = code,
+                            slot = rs.getString(2),
+                            name = rs.getString(3),
+                            description = rs.getString(4),
+                            rarity = rarity,
+                            unlockSource = rs.getString(6),
+                            isUnlocked = AvatarCosmeticCatalog.FREE_TEST_MODE || rarity == "starter" || code in unlocked,
+                            sortOrder = rs.getInt(7),
+                        ),
+                    )
+                }
+            }
+        }
+
+        return AvatarOverviewResponse(
+            freeTestMode = AvatarCosmeticCatalog.FREE_TEST_MODE,
+            loadout = loadout,
+            catalog = catalogFromDb.ifEmpty { AvatarCosmeticCatalog.toCatalogDtos(unlocked) },
+        )
     }
 
     private fun loadQuestCatalog(conn: Connection): List<QuestCatalogItem> {

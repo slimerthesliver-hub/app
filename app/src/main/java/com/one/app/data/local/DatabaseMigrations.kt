@@ -160,4 +160,25 @@ object DatabaseMigrations {
             db.execSQL("ALTER TABLE `characters` ADD COLUMN `genderKey` TEXT NOT NULL DEFAULT 'masculino'")
         }
     }
+
+    val MIGRATION_6_7: Migration = object : Migration(6, 7) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `avatar_loadout_local` (
+                    `id` INTEGER NOT NULL,
+                    `roadBikeCode` TEXT NOT NULL,
+                    `helmetCode` TEXT NOT NULL,
+                    `jerseyCode` TEXT NOT NULL,
+                    `auraCode` TEXT NOT NULL,
+                    `frameCode` TEXT NOT NULL,
+                    `titleCode` TEXT NOT NULL,
+                    `updatedAtMillis` INTEGER NOT NULL,
+                    `pendingSync` INTEGER NOT NULL,
+                    PRIMARY KEY(`id`)
+                )
+                """.trimIndent(),
+            )
+        }
+    }
 }

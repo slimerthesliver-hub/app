@@ -5,6 +5,7 @@ import com.one.backend.model.ActivitySyncResponse
 import com.one.backend.model.ActivityWithPointsResponse
 import com.one.backend.model.AuthCredentialsRequest
 import com.one.backend.model.AuthSessionResponse
+import com.one.backend.model.AvatarOverviewResponse
 import com.one.backend.model.CharacterResponse
 import com.one.backend.model.CharacterUpsertRequest
 import com.one.backend.model.CreateKingdomRequest
@@ -16,6 +17,7 @@ import com.one.backend.model.ProcessProgressionResponse
 import com.one.backend.model.ProgressionSnapshotResponse
 import com.one.backend.model.RefreshTokenRequest
 import com.one.backend.model.TrackPointPayload
+import com.one.backend.model.UpdateAvatarLoadoutRequest
 import com.one.backend.security.JwtConfig
 import com.one.backend.security.TokenService
 import io.ktor.client.call.body
@@ -602,5 +604,73 @@ class BackendApiTest {
             bearerAuth(founder.accessToken)
         }
         assertEquals(HttpStatusCode.NoContent, ownerDelete.status)
+    }
+
+    @Test
+    fun `avatar overview and loadout update work in free test mode and validate slots`() = testApplication {
+        val store = InMemoryBackendStore(effectiveAtMillis = fixedEffectiveMillis, clockMillis = { fixedNowMillis })
+        val tokenService = TokenService(testJwtConfig, clockSeconds = { fixedNowMillis / 1_000L })
+        application {
+            configureModule(store = store, tokenService = tokenService, clockSeconds = { fixedNowMillis / 1_000L })
+        }
+
+        val http = createClient {
+            install(ContentNegotiation) {
+                json(Json { ignoreUnknownKeys = true })
+            }
+        }
+
+        val user = http.post("/api/v1/auth/signup") {
+            contentType(ContentType.Application.Json)
+            setBody(AuthCredentialsRequest("cyclist@example.com", "senha123"))
+        }.body<AuthSessionResponse>()
+
+        val initial = http.get("/api/v1/avatar") {
+            bearerAuth(user.accessToken)
+        }.body<AvatarOverviewResponse>()
+
+        assertTrue(initial.freeTestMode)
+        assertEquals("bike_alvorada_marfim", initial.loadout.roadBikeCode)
+        assertTrue(initial.catalog.isNotEmpty())
+        assertTrue(initial.catalog.all { it.isUnlocked })
+
+        val updated = http.put("/api/v1/avatar/loadout") {
+            bearerAuth(user.accessToken)
+            contentType(ContentType.Application.Json)
+            setBody(
+                UpdateAvatarLoadoutRequest(
+                    roadBikeCode = "bike_obsidiana_forja",
+                    helmetCode = "helmet_diadema_elfica",
+                    jerseyCode = "jersey_ouro_real",
+                    auraCode = "aura_petalas_frieren",
+                    frameCode = "frame_soberano_reino",
+                    titleCode = "title_mestre_reinos",
+                ),
+            )
+        }.body<AvatarOverviewResponse>()
+
+        assertEquals("bike_obsidiana_forja", updated.loadout.roadBikeCode)
+        assertEquals("helmet_diadema_elfica", updated.loadout.helmetCode)
+        assertEquals("jersey_ouro_real", updated.loadout.jerseyCode)
+        assertEquals("aura_petalas_frieren", updated.loadout.auraCode)
+        assertEquals("frame_soberano_reino", updated.loadout.frameCode)
+        assertEquals("title_mestre_reinos", updated.loadout.titleCode)
+
+        // Código de outro slot deve ser rejeitado com 400
+        val invalidRes = http.put("/api/v1/avatar/loadout") {
+            bearerAuth(user.accessToken)
+            contentType(ContentType.Application.Json)
+            setBody(
+                UpdateAvatarLoadoutRequest(
+                    roadBikeCode = "helmet_aero_marfim",
+                    helmetCode = "helmet_aero_marfim",
+                    jerseyCode = "jersey_viajante_turquesa",
+                    auraCode = "aura_ceu_limpo",
+                    frameCode = "frame_aprendiz",
+                    titleCode = "title_ciclista_errante",
+                ),
+            )
+        }
+        assertEquals(HttpStatusCode.BadRequest, invalidRes.status)
     }
 }

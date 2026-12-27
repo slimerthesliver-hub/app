@@ -6,12 +6,14 @@ import androidx.room.testing.MigrationTestHelper
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.one.app.data.repository.HybridAvatarRepository
 import com.one.app.data.repository.RoomActivityRepository
 import com.one.app.data.repository.RoomCharacterRepository
 import com.one.app.data.repository.RoomProgressionRepository
 import com.one.app.domain.Character
 import com.one.app.domain.CharacterGender
 import com.one.app.domain.Race
+import com.one.app.domain.avatar.AvatarLoadout
 import com.one.app.domain.activity.ActivitySession
 import com.one.app.domain.activity.ActivityStateMachine
 import com.one.app.domain.activity.ActivityStatus
@@ -57,13 +59,14 @@ class AppDatabaseMigrationTest {
 
         helper.runMigrationsAndValidate(
             dbName,
-            6,
+            7,
             true,
             DatabaseMigrations.MIGRATION_1_2,
             DatabaseMigrations.MIGRATION_2_3,
             DatabaseMigrations.MIGRATION_3_4,
             DatabaseMigrations.MIGRATION_4_5,
             DatabaseMigrations.MIGRATION_5_6,
+            DatabaseMigrations.MIGRATION_6_7,
         ).close()
 
         val context = ApplicationProvider.getApplicationContext<Context>()
@@ -74,6 +77,7 @@ class AppDatabaseMigrationTest {
                 DatabaseMigrations.MIGRATION_3_4,
                 DatabaseMigrations.MIGRATION_4_5,
                 DatabaseMigrations.MIGRATION_5_6,
+                DatabaseMigrations.MIGRATION_6_7,
             )
             .allowMainThreadQueries()
             .build()
@@ -132,10 +136,11 @@ class AppDatabaseMigrationTest {
 
         helper.runMigrationsAndValidate(
             dbName,
-            6,
+            7,
             true,
             DatabaseMigrations.MIGRATION_4_5,
             DatabaseMigrations.MIGRATION_5_6,
+            DatabaseMigrations.MIGRATION_6_7,
         ).close()
 
         val context = ApplicationProvider.getApplicationContext<Context>()
@@ -146,6 +151,7 @@ class AppDatabaseMigrationTest {
                 DatabaseMigrations.MIGRATION_3_4,
                 DatabaseMigrations.MIGRATION_4_5,
                 DatabaseMigrations.MIGRATION_5_6,
+                DatabaseMigrations.MIGRATION_6_7,
             )
             .allowMainThreadQueries()
             .build()
@@ -197,14 +203,18 @@ class AppDatabaseMigrationTest {
 
         helper.runMigrationsAndValidate(
             dbName,
-            6,
+            7,
             true,
             DatabaseMigrations.MIGRATION_5_6,
+            DatabaseMigrations.MIGRATION_6_7,
         ).close()
 
         val context = ApplicationProvider.getApplicationContext<Context>()
         val migratedDb = Room.databaseBuilder(context, AppDatabase::class.java, dbName)
-            .addMigrations(DatabaseMigrations.MIGRATION_5_6)
+            .addMigrations(
+                DatabaseMigrations.MIGRATION_5_6,
+                DatabaseMigrations.MIGRATION_6_7,
+            )
             .allowMainThreadQueries()
             .build()
 
@@ -221,6 +231,60 @@ class AppDatabaseMigrationTest {
                 Character(name = "Arwen", race = Race.ELFO, gender = CharacterGender.FEMININO),
                 characterRepo.getCharacter(),
             )
+        } finally {
+            migratedDb.close()
+            context.deleteDatabase(dbName)
+        }
+    }
+
+    @Test
+    fun migrate6To7PreservesCharacterAndPersistsAvatarLoadoutOffline() = runTest {
+        val dbName = "migration-test-6-7.db"
+        helper.createDatabase(dbName, 6).apply {
+            execSQL(
+                """
+                INSERT INTO characters (id, name, raceKey, createdAtEpochMillis, clientId, userId, syncStatusKey, updatedAtMillis, genderKey)
+                VALUES (1, 'Leonardo', 'elfo', 1700000000000, 'dddddddd-dddd-4ddd-8ddd-dddddddddddd', 'user-1', 'synced', 1700000000000, 'masculino')
+                """.trimIndent(),
+            )
+            close()
+        }
+
+        helper.runMigrationsAndValidate(
+            dbName,
+            7,
+            true,
+            DatabaseMigrations.MIGRATION_6_7,
+        ).close()
+
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val migratedDb = Room.databaseBuilder(context, AppDatabase::class.java, dbName)
+            .addMigrations(DatabaseMigrations.MIGRATION_6_7)
+            .allowMainThreadQueries()
+            .build()
+
+        try {
+            val characterRepo = RoomCharacterRepository(migratedDb.characterDao())
+            assertEquals(
+                Character(name = "Leonardo", race = Race.ELFO, gender = CharacterGender.MASCULINO),
+                characterRepo.getCharacter(),
+            )
+
+            val avatarRepo = HybridAvatarRepository(avatarDao = migratedDb.avatarDao())
+            assertEquals(AvatarLoadout.DEFAULT, avatarRepo.getLoadout())
+
+            val custom = AvatarLoadout(
+                roadBikeCode = "bike_obsidiana_forja",
+                helmetCode = "helmet_diadema_elfica",
+                jerseyCode = "jersey_ouro_real",
+                auraCode = "aura_petalas_frieren",
+                frameCode = "frame_soberano_reino",
+                titleCode = "title_mestre_reinos",
+            )
+            avatarRepo.saveLoadout(custom)
+            val loaded = avatarRepo.getLoadout()
+            assertEquals("bike_obsidiana_forja", loaded.roadBikeCode)
+            assertEquals("title_mestre_reinos", loaded.titleCode)
         } finally {
             migratedDb.close()
             context.deleteDatabase(dbName)

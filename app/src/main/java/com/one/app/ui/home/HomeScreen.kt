@@ -51,12 +51,15 @@ import com.one.app.domain.activity.ActivityRepository
 import com.one.app.domain.activity.ActivityStatus
 import com.one.app.domain.activity.ActivityType
 import com.one.app.domain.auth.AuthRepository
+import com.one.app.domain.avatar.AvatarRepository
 import com.one.app.domain.progression.LevelProgressCalculator
 import com.one.app.domain.progression.ProgressionRepository
 import com.one.app.domain.sync.SyncStatus
 import com.one.app.sync.SyncOrchestrator
 import com.one.app.tracking.ActivityWorkScheduler
 import com.one.app.ui.activity.ActivityFormatters
+import com.one.app.ui.avatar.AvatarCardTestTags
+import com.one.app.ui.avatar.RoadBikeAvatarCard
 import com.one.app.ui.character.illustrationRes
 import com.one.app.ui.privacy.PrivacyPolicyDialog
 import com.one.app.ui.theme.OneTheme
@@ -68,6 +71,7 @@ object HomeTestTags {
     const val CHARACTER_XP = "home_character_xp"
     const val OPEN_PROGRESSION_BUTTON = "home_open_progression_button"
     const val OPEN_KINGDOMS_BUTTON = "home_open_kingdoms_button"
+    const val OPEN_AVATAR_BUTTON = AvatarCardTestTags.CUSTOMIZE_BUTTON
     const val START_RUNNING_BUTTON = "home_start_running_button"
     const val START_CYCLING_BUTTON = "home_start_cycling_button"
     const val RESUME_ACTIVE_BUTTON = "home_resume_active_button"
@@ -88,12 +92,14 @@ fun HomeRoute(
     onOpenSessionSummary: (Long) -> Unit,
     onOpenProgression: () -> Unit = {},
     onOpenKingdoms: () -> Unit = {},
+    onOpenAvatarCustomization: (() -> Unit)? = null,
     onOpenAuth: () -> Unit = {},
     onSignedOut: () -> Unit = {},
     authRepository: AuthRepository? = null,
     syncOrchestrator: SyncOrchestrator? = null,
     workScheduler: ActivityWorkScheduler? = null,
     progressionRepository: ProgressionRepository? = null,
+    avatarRepository: AvatarRepository? = null,
     modifier: Modifier = Modifier,
     viewModel: HomeViewModel = viewModel(
         factory = HomeViewModel.factory(
@@ -103,6 +109,7 @@ fun HomeRoute(
             syncOrchestrator = syncOrchestrator,
             workScheduler = workScheduler,
             progressionRepository = progressionRepository,
+            avatarRepository = avatarRepository,
         ),
     ),
 ) {
@@ -114,6 +121,7 @@ fun HomeRoute(
         onOpenSessionSummary = onOpenSessionSummary,
         onOpenProgression = onOpenProgression,
         onOpenKingdoms = onOpenKingdoms,
+        onOpenAvatarCustomization = onOpenAvatarCustomization,
         onOpenAuth = onOpenAuth,
         onSyncNowClick = viewModel::onSyncNowClick,
         onConfirmSignOut = { viewModel.onSignOutConfirmed(onSignedOut) },
@@ -131,6 +139,7 @@ fun HomeScreen(
     onOpenSessionSummary: (Long) -> Unit = {},
     onOpenProgression: () -> Unit = {},
     onOpenKingdoms: () -> Unit = {},
+    onOpenAvatarCustomization: (() -> Unit)? = null,
     onOpenAuth: () -> Unit = {},
     onSyncNowClick: () -> Unit = {},
     onConfirmSignOut: () -> Unit = {},
@@ -238,7 +247,62 @@ fun HomeScreen(
                         .padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
+                    val activeSession = uiState.activeSession
+                    if (activeSession != null) {
+                        val activeStatusLabel = when (activeSession.status) {
+                            ActivityStatus.RECORDING -> stringResource(R.string.activity_status_recording)
+                            ActivityStatus.PAUSED -> stringResource(R.string.activity_status_paused)
+                            ActivityStatus.INTERRUPTED -> stringResource(R.string.activity_status_interrupted)
+                            ActivityStatus.COMPLETED -> stringResource(R.string.activity_status_completed)
+                        }
+                        Card(
+                            colors = CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            ),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.home_active_session_title),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                )
+                                Text(
+                                    text = stringResource(
+                                        R.string.home_active_session_body,
+                                        activeSession.type.displayName,
+                                        activeStatusLabel,
+                                    ),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                )
+                                Button(
+                                    onClick = onOpenActiveSession,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag(HomeTestTags.RESUME_ACTIVE_BUTTON),
+                                ) {
+                                    Text(text = stringResource(R.string.home_resume_active_button))
+                                }
+                            }
+                        }
+                    }
+
                     val levelSnapshot = LevelProgressCalculator.snapshotFromTotalXp(uiState.progression.totalXp)
+                    RoadBikeAvatarCard(
+                        character = character,
+                        loadout = uiState.avatarLoadout,
+                        levelLabel = stringResource(R.string.progression_level_label, levelSnapshot.level),
+                        characterNameTag = HomeTestTags.CHARACTER_NAME,
+                        characterRaceTag = HomeTestTags.CHARACTER_RACE,
+                        characterLevelTag = HomeTestTags.CHARACTER_LEVEL,
+                        onCustomizeClick = onOpenAvatarCustomization,
+                    )
+
                     Card(
                         colors = CardDefaults.cardColors(
                             containerColor = MaterialTheme.colorScheme.primaryContainer,
@@ -246,39 +310,9 @@ fun HomeScreen(
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column(
-                            modifier = Modifier.padding(20.dp),
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    text = character.name,
-                                    style = MaterialTheme.typography.headlineSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    modifier = Modifier.testTag(HomeTestTags.CHARACTER_NAME),
-                                )
-                                Text(
-                                    text = stringResource(R.string.progression_level_label, levelSnapshot.level),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    modifier = Modifier.testTag(HomeTestTags.CHARACTER_LEVEL),
-                                )
-                            }
-                            Text(
-                                text = stringResource(
-                                    R.string.home_race_label,
-                                    character.race.displayNameFor(character.gender),
-                                    character.gender.displayName,
-                                ),
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                modifier = Modifier.testTag(HomeTestTags.CHARACTER_RACE),
-                            )
                             LinearProgressIndicator(
                                 progress = { levelSnapshot.progressFraction },
                                 modifier = Modifier.fillMaxWidth(),
@@ -364,50 +398,7 @@ fun HomeScreen(
                         }
                     }
 
-                    val activeSession = uiState.activeSession
-                    if (activeSession != null) {
-                        val activeStatusLabel = when (activeSession.status) {
-                            ActivityStatus.RECORDING -> stringResource(R.string.activity_status_recording)
-                            ActivityStatus.PAUSED -> stringResource(R.string.activity_status_paused)
-                            ActivityStatus.INTERRUPTED -> stringResource(R.string.activity_status_interrupted)
-                            ActivityStatus.COMPLETED -> stringResource(R.string.activity_status_completed)
-                        }
-                        Card(
-                            colors = CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                            ),
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp),
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.home_active_session_title),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                )
-                                Text(
-                                    text = stringResource(
-                                        R.string.home_active_session_body,
-                                        activeSession.type.displayName,
-                                        activeStatusLabel,
-                                    ),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                )
-                                Button(
-                                    onClick = onOpenActiveSession,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag(HomeTestTags.RESUME_ACTIVE_BUTTON),
-                                ) {
-                                    Text(text = stringResource(R.string.home_resume_active_button))
-                                }
-                            }
-                        }
-                    } else {
+                    if (activeSession == null) {
                         OutlinedCard(modifier = Modifier.fillMaxWidth()) {
                             Column(
                                 modifier = Modifier.padding(16.dp),
