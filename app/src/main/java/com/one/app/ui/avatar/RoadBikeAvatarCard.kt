@@ -34,13 +34,13 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -49,11 +49,10 @@ import com.one.app.R
 import com.one.app.domain.Character
 import com.one.app.domain.avatar.AvatarCatalogDefaults
 import com.one.app.domain.avatar.AvatarLoadout
-import kotlin.math.cos
-import kotlin.math.sin
 
 object AvatarCardTestTags {
     const val CARD_ROOT = "avatar_showcase_card"
+    const val CANVAS_STAGE = "avatar_canvas_stage"
     const val TITLE_TEXT = "avatar_equipped_title"
     const val BIKE_NAME = "avatar_equipped_bike_name"
     const val HELMET_BADGE = "avatar_equipped_helmet_badge"
@@ -79,7 +78,6 @@ fun RoadBikeAvatarCard(
     val frameStyle = frameVisualStyle(loadout.frameCode)
     val jerseyStyle = jerseyVisualStyle(loadout.jerseyCode)
     val helmetStyle = helmetVisualStyle(loadout.helmetCode)
-    val auraType = auraVisualType(loadout.auraCode)
 
     val bikeItem = AvatarCatalogDefaults.findByCode(loadout.roadBikeCode)
     val helmetItem = AvatarCatalogDefaults.findByCode(loadout.helmetCode)
@@ -100,44 +98,39 @@ fun RoadBikeAvatarCard(
     ) {
         Box(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.fillMaxWidth()) {
-                // 1. Ilustração anime do ciclista + aura + capacete + título
+                // 1. Avatar 2D anime em camadas reativas (personagem + capacete + uniforme/manto + road bike + aura)
+                val heroContentDescription = stringResource(
+                    R.string.avatar_hero_content_description,
+                    character.name,
+                    character.race.displayNameFor(character.gender),
+                )
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .aspectRatio(3f / 2f),
+                        .aspectRatio(3f / 2f)
+                        .semantics { contentDescription = heroContentDescription },
                 ) {
-                    Image(
-                        painter = painterResource(id = character.race.avatarIllustrationRes(character.gender)),
-                        contentDescription = stringResource(
-                            R.string.avatar_hero_content_description,
-                            character.name,
-                            character.race.displayNameFor(character.gender),
-                        ),
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
+                    AnimeCyclistAvatarCanvas(
+                        character = character,
+                        loadout = loadout,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .testTag(AvatarCardTestTags.CANVAS_STAGE),
                     )
 
-                    // Suave moldura de vinheta e acento de cor do uniforme no rodapé
+                    // Gradiente sutil apenas na base para legibilidade do nome e título
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
                             .background(
                                 Brush.verticalGradient(
-                                    0.0f to Color.Black.copy(alpha = 0.25f),
-                                    0.45f to Color.Transparent,
-                                    0.72f to jerseyStyle.primaryColor.copy(alpha = 0.28f),
-                                    1.0f to Color(0xFF0E131B).copy(alpha = 0.86f),
+                                    0.0f to Color.Black.copy(alpha = 0.14f),
+                                    0.58f to Color.Transparent,
+                                    0.80f to jerseyStyle.primaryColor.copy(alpha = 0.25f),
+                                    1.0f to Color(0xFF0E131B).copy(alpha = 0.82f),
                                 ),
                             ),
                     )
-
-                    // Camada atmosférica da Aura (Pétalas, Fagulhas, Mana, Poeira Estelar)
-                    if (auraType != AuraVisualType.NONE) {
-                        AvatarAuraOverlay(
-                            auraType = auraType,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                    }
 
                     // Detalhe de cantoneiras da Moldura
                     AvatarFrameCornersOverlay(
@@ -453,121 +446,6 @@ private fun AvatarFrameCornersOverlay(
         corners.forEach { (origin, ends) ->
             drawLine(style.cornerColor.copy(alpha = 0.85f), origin, ends.first, strokeWidth = stroke.width, cap = StrokeCap.Round)
             drawLine(style.cornerColor.copy(alpha = 0.85f), origin, ends.second, strokeWidth = stroke.width, cap = StrokeCap.Round)
-        }
-    }
-}
-
-@Composable
-private fun AvatarAuraOverlay(
-    auraType: AuraVisualType,
-    modifier: Modifier = Modifier,
-) {
-    Canvas(modifier = modifier) {
-        when (auraType) {
-            AuraVisualType.NONE -> Unit
-            AuraVisualType.FRIEREN_PETALS -> drawFrierenPetals()
-            AuraVisualType.FORGE_EMBERS -> drawForgeEmbers()
-            AuraVisualType.CELESTIAL_MANA -> drawCelestialMana()
-            AuraVisualType.STARDUST_GOLD -> drawStardustGold()
-        }
-    }
-}
-
-private fun DrawScope.drawFrierenPetals() {
-    val spots = listOf(
-        Triple(0.12f, 0.24f, -24f),
-        Triple(0.24f, 0.14f, 18f),
-        Triple(0.76f, 0.18f, 34f),
-        Triple(0.88f, 0.34f, -15f),
-        Triple(0.18f, 0.58f, 28f),
-        Triple(0.84f, 0.62f, -32f),
-        Triple(0.68f, 0.44f, 12f),
-        Triple(0.34f, 0.66f, -20f),
-    )
-    spots.forEachIndexed { idx, (fx, fy, angle) ->
-        val cx = size.width * fx
-        val cy = size.height * fy
-        val color = if (idx % 2 == 0) Color(0xCC9AD0FF) else Color(0xCCF7FAFF)
-        rotate(degrees = angle, pivot = Offset(cx, cy)) {
-            drawOval(
-                color = color,
-                topLeft = Offset(cx - 7.dp.toPx(), cy - 3.dp.toPx()),
-                size = Size(14.dp.toPx(), 6.dp.toPx()),
-            )
-        }
-    }
-}
-
-private fun DrawScope.drawForgeEmbers() {
-    drawRect(
-        brush = Brush.radialGradient(
-            colors = listOf(Color(0x38FF9D3B), Color.Transparent),
-            center = Offset(size.width * 0.5f, size.height * 0.95f),
-            radius = size.width * 0.65f,
-        ),
-    )
-    val embers = listOf(
-        Triple(0.10f, 0.72f, 3.2f),
-        Triple(0.22f, 0.56f, 2.4f),
-        Triple(0.32f, 0.80f, 2.0f),
-        Triple(0.74f, 0.68f, 3.0f),
-        Triple(0.86f, 0.48f, 2.5f),
-        Triple(0.91f, 0.74f, 2.2f),
-        Triple(0.62f, 0.26f, 1.8f),
-        Triple(0.16f, 0.34f, 2.0f),
-    )
-    embers.forEach { (fx, fy, r) ->
-        val center = Offset(size.width * fx, size.height * fy)
-        drawCircle(color = Color(0x55FF8A2B), radius = (r * 2.3f).dp.toPx(), center = center)
-        drawCircle(color = Color(0xEEFFE08A), radius = r.dp.toPx(), center = center)
-    }
-}
-
-private fun DrawScope.drawCelestialMana() {
-    drawRect(
-        brush = Brush.verticalGradient(
-            colors = listOf(Color(0x3049B8FF), Color.Transparent, Color(0x2867E8F9)),
-        ),
-    )
-    val wisps = listOf(
-        Pair(0.14f, 0.30f),
-        Pair(0.28f, 0.20f),
-        Pair(0.82f, 0.26f),
-        Pair(0.90f, 0.54f),
-        Pair(0.12f, 0.66f),
-        Pair(0.72f, 0.58f),
-    )
-    wisps.forEach { (fx, fy) ->
-        val c = Offset(size.width * fx, size.height * fy)
-        drawCircle(color = Color(0x4562D8FF), radius = 10.dp.toPx(), center = c)
-        drawCircle(color = Color(0xDDCCF4FF), radius = 3.dp.toPx(), center = c)
-    }
-}
-
-private fun DrawScope.drawStardustGold() {
-    val stars = listOf(
-        Triple(0.14f, 0.22f, 7f),
-        Triple(0.26f, 0.48f, 5f),
-        Triple(0.80f, 0.20f, 8f),
-        Triple(0.88f, 0.46f, 6f),
-        Triple(0.70f, 0.64f, 5f),
-        Triple(0.20f, 0.72f, 6f),
-    )
-    stars.forEach { (fx, fy, radDp) ->
-        val c = Offset(size.width * fx, size.height * fy)
-        val r = radDp.dp.toPx()
-        drawCircle(color = Color(0x40FFD66B), radius = r * 1.5f, center = c)
-        for (i in 0 until 4) {
-            val angleRad = Math.toRadians(i * 45.0)
-            val dx = (cos(angleRad) * r).toFloat()
-            val dy = (sin(angleRad) * r).toFloat()
-            drawLine(
-                color = Color(0xEEFFF2B2),
-                start = Offset(c.x - dx, c.y - dy),
-                end = Offset(c.x + dx, c.y + dy),
-                strokeWidth = 1.4.dp.toPx(),
-                cap = StrokeCap.Round,
-            )
         }
     }
 }
