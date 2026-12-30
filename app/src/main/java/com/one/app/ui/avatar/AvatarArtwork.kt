@@ -8,26 +8,53 @@ import com.one.app.domain.Race
 import com.one.app.domain.avatar.CosmeticRarity
 
 @DrawableRes
-fun Race.avatarIllustrationRes(gender: CharacterGender): Int = when (this) {
+fun Race.paperDollBaseRes(gender: CharacterGender): Int = when (this) {
     Race.ANAO -> when (gender) {
-        CharacterGender.MASCULINO -> R.drawable.avatar_anao_masculino
-        CharacterGender.FEMININO -> R.drawable.avatar_anao_feminino
+        CharacterGender.MASCULINO -> R.drawable.pd_char_anao_masculino
+        CharacterGender.FEMININO -> R.drawable.pd_char_anao_feminino
     }
 
     Race.ELFO -> when (gender) {
-        CharacterGender.MASCULINO -> R.drawable.avatar_elfo_masculino
-        CharacterGender.FEMININO -> R.drawable.avatar_elfo_feminino
+        CharacterGender.MASCULINO -> R.drawable.pd_char_elfo_masculino
+        CharacterGender.FEMININO -> R.drawable.pd_char_elfo_feminino
     }
 
     Race.ORC -> when (gender) {
-        CharacterGender.MASCULINO -> R.drawable.avatar_orc_masculino
-        CharacterGender.FEMININO -> R.drawable.avatar_orc_feminino
+        CharacterGender.MASCULINO -> R.drawable.pd_char_orc_masculino
+        CharacterGender.FEMININO -> R.drawable.pd_char_orc_feminino
     }
 
     Race.HUMANO -> when (gender) {
-        CharacterGender.MASCULINO -> R.drawable.avatar_humano_masculino
-        CharacterGender.FEMININO -> R.drawable.avatar_humano_feminino
+        CharacterGender.MASCULINO -> R.drawable.pd_char_humano_masculino
+        CharacterGender.FEMININO -> R.drawable.pd_char_humano_feminino
     }
+}
+
+@DrawableRes
+fun roadBikePaperDollRes(roadBikeCode: String): Int = when (roadBikeCode) {
+    "bike_obsidiana_forja" -> R.drawable.pd_bike_obsidiana_forja
+    "bike_esmeralda_vento" -> R.drawable.pd_bike_esmeralda_vento
+    "bike_carmesim_tormenta" -> R.drawable.pd_bike_carmesim_tormenta
+    else -> R.drawable.pd_bike_alvorada_marfim
+}
+
+@DrawableRes
+fun cloakPaperDollRes(jerseyCode: String): Int = when (jerseyCode) {
+    "jersey_forja_carmesim" -> R.drawable.pd_cloak_carmesim
+    "jersey_floresta_esmeralda" -> R.drawable.pd_cloak_esmeralda
+    "jersey_ouro_real" -> R.drawable.pd_cloak_ouro_real
+    "jersey_noite_astral" -> R.drawable.pd_cloak_astral
+    else -> R.drawable.pd_cloak_turquesa
+}
+
+@DrawableRes
+fun helmetPaperDollResOrNull(helmetCode: String): Int? = when (helmetCode) {
+    "helmet_aero_marfim" -> R.drawable.pd_helmet_aero_marfim
+    "helmet_elmo_obsidiana" -> R.drawable.pd_helmet_elmo_obsidiana
+    "helmet_coroa_tormenta" -> R.drawable.pd_helmet_coroa_tormenta
+    "helmet_astral_celeste" -> R.drawable.pd_helmet_astral_celeste
+    "helmet_diadema_elfica" -> null // Renderizada como tiara élfica sobre o cabelo solto
+    else -> R.drawable.pd_helmet_aero_marfim
 }
 
 @DrawableRes

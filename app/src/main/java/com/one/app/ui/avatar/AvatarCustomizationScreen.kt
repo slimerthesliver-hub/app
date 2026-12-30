@@ -339,18 +339,29 @@ private fun CosmeticItemPreviewThumb(item: AvatarCosmeticItem) {
 
         CosmeticSlot.HELMET -> {
             val style = helmetVisualStyle(item.code)
+            val helmetRes = helmetPaperDollResOrNull(item.code)
             Box(
                 modifier = Modifier
                     .size(54.dp)
                     .clip(RoundedCornerShape(12.dp))
                     .background(Color(0xFF1A202B))
-                    .border(1.5.dp, style.accentColor, RoundedCornerShape(12.dp)),
+                    .border(1.5.dp, style.accentColor, RoundedCornerShape(12.dp))
+                    .padding(4.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                HelmetEmblemIcon(
-                    style = style,
-                    modifier = Modifier.size(32.dp),
-                )
+                if (helmetRes != null) {
+                    Image(
+                        painter = painterResource(id = helmetRes),
+                        contentDescription = item.name,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                } else {
+                    HelmetEmblemIcon(
+                        style = style,
+                        modifier = Modifier.size(32.dp),
+                    )
+                }
             }
         }
 
@@ -362,11 +373,20 @@ private fun CosmeticItemPreviewThumb(item: AvatarCosmeticItem) {
                     .clip(RoundedCornerShape(12.dp))
                     .background(
                         Brush.linearGradient(
-                            colors = listOf(style.primaryColor, style.accentColor),
+                            colors = listOf(style.primaryColor.copy(alpha = 0.25f), Color(0xFF1A202B)),
                         ),
                     )
-                    .border(1.5.dp, style.trimColor, RoundedCornerShape(12.dp)),
-            )
+                    .border(1.5.dp, style.accentColor, RoundedCornerShape(12.dp))
+                    .padding(3.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Image(
+                    painter = painterResource(id = cloakPaperDollRes(item.code)),
+                    contentDescription = item.name,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
         }
 
         CosmeticSlot.AURA -> {

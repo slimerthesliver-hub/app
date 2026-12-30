@@ -98,7 +98,7 @@ fun RoadBikeAvatarCard(
     ) {
         Box(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.fillMaxWidth()) {
-                // 1. Avatar 2D anime em camadas reativas (personagem + capacete + uniforme/manto + road bike + aura)
+                // 1. Avatar Paper-Doll anime em camadas PNG transparentes (personagem + manto + capacete + road bike + aura)
                 val heroContentDescription = stringResource(
                     R.string.avatar_hero_content_description,
                     character.name,
@@ -110,7 +110,7 @@ fun RoadBikeAvatarCard(
                         .aspectRatio(3f / 2f)
                         .semantics { contentDescription = heroContentDescription },
                 ) {
-                    AnimeCyclistAvatarCanvas(
+                    PaperDollAvatarView(
                         character = character,
                         loadout = loadout,
                         modifier = Modifier
